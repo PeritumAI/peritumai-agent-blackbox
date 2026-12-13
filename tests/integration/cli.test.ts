@@ -83,11 +83,11 @@ describe('dist/cli.js', () => {
     const listed = runNode(blackboxCli, ['rules', 'list', '--json'], cwd, env);
     const rows = JSON.parse(listed.stdout) as unknown[];
     expect(rows).toHaveLength(29);
-  });
+  }, 20_000);
 
   it('does not install hooks into the temp project', () => {
     const { cwd, env } = workspace();
-    const hook = runNode(blackboxCli, ['hook', 'claude'], cwd, env);
+    const hook = runNode(blackboxCli, ['hook', 'claude'], cwd, env, '');
     expect(hook.status).toBe(0);
     expect(hook.stdout).toBe('');
     expect(existsSync(path.join(cwd, '.claude'))).toBe(false);

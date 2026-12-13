@@ -9,7 +9,7 @@ ${LIMITS}
 Commands:
   blackbox init [--claude] [--cursor] [--user] [--yes] [--strict]
   blackbox hook <agent> [event]
-  blackbox log [--session id] [--since 2h] [--only list] [--json]
+  blackbox log [--session id] [--since 2h] [--only blocked,asked,snapshot,error] [--json]
   blackbox verify [--quiet]
   blackbox report [--session id | --since 2h] [--out file] [--open]
   blackbox trash list|show|restore|purge
@@ -33,9 +33,9 @@ Add hooks so Black Box can record what the agent does and stop the most dangerou
   hook: `Usage: blackbox hook <agent> [event]
 
 Called by the agent. Not interactive. Prints a decision only when one is needed.`,
-  log: `Usage: blackbox log [--session id] [--since 2h] [--only blocked,asked] [--json]
+  log: `Usage: blackbox log [--session id] [--since 2h] [--only blocked,asked,snapshot,error] [--json]
 
-Show the recorded timeline.`,
+Show the recorded timeline. --since accepts 30m, 2h, 1d, or an ISO time.`,
   verify: `Usage: blackbox verify [--quiet]
 
 Check the hash chain. Exit 1 when it finds a problem.`,

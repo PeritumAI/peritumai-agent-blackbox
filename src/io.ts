@@ -5,4 +5,6 @@ export interface Io {
   cwd: string;
   isTTY: boolean;
   columns: number;
+  /** Hook stdin. Tests pass a fake. The bin reads the process pipe. */
+  readStdin?: () => Promise<string>;
 }

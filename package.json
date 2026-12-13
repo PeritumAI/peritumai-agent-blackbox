@@ -28,7 +28,8 @@
     "predev": "npm run build",
     "dev": "node dist/cli.js",
     "test": "npm run build && vitest run",
-    "lint": "eslint . && tsc --noEmit"
+    "lint": "eslint . && tsc --noEmit",
+    "bench": "node scripts/bench.mjs"
   },
   "dependencies": {
     "@peritumai/seatbelt": "file:../peritumai-agent-seatbelt"

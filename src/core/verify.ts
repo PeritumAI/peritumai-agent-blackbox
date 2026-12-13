@@ -1,0 +1,143 @@
+import { readFileSync, readdirSync } from 'node:fs';
+import path from 'node:path';
+import { eventHash, readHead } from './chain.js';
+import type { BlackBoxEvent, Head, Kind } from './events.js';
+import { GENESIS } from './events.js';
+import { errorCode, logFiles } from './files.js';
+import { pendingDir } from './paths.js';
+
+export type ChainProblem = 'edited' | 'missing' | 'reordered' | 'unparseable';
+
+export interface ChainFailure {
+  ok: false;
+  seq: number;
+  file: string;
+  line: number;
+  problem: ChainProblem;
+  warnings: string[];
+}
+
+export interface ChainSuccess {
+  ok: true;
+  seq: number;
+  hash: string;
+  warnings: string[];
+}
+
+export type ChainResult = ChainFailure | ChainSuccess;
+
+export interface ReadQuery {
+  since?: Date;
+  sessionId?: string;
+  kinds?: Kind[];
+}
+
+interface Row {
+  file: string;
+  line: number;
+  event?: BlackBoxEvent;
+}
+
+const HEAD_MISSING = 'HEAD is missing. Rebuilding it after a crash is normal.';
+
+function asEvent(value: unknown): BlackBoxEvent | undefined {
+  if (typeof value !== 'object' || value === null) return undefined;
+  const event = value as Partial<BlackBoxEvent>;
+  if (event.v !== 1 || typeof event.seq !== 'number' || typeof event.hash !== 'string') return undefined;
+  if (typeof event.prevHash !== 'string' || typeof event.ts !== 'string' || typeof event.kind !== 'string') return undefined;
+  return value as BlackBoxEvent;
+}
+
+function rowsIn(file: string): Row[] {
+  const text = readFileSync(file, 'utf8');
+  const rows: Row[] = [];
+  const lines = text.split('\n');
+  for (let i = 0; i < lines.length; i += 1) {
+    const raw = lines[i] ?? '';
+    const line = raw.replace(/\r$/, '');
+    if (line.length === 0) continue;
+    try {
+      const event = asEvent(JSON.parse(line) as unknown);
+      rows.push(event ? { file: path.basename(file), line: i + 1, event } : { file: path.basename(file), line: i + 1 });
+    } catch {
+      rows.push({ file: path.basename(file), line: i + 1 });
+    }
+  }
+  return rows;
+}
+
+function pendingCount(root: string): number {
+  try {
+    return readdirSync(pendingDir(root)).filter((name) => name.endsWith('.json')).length;
+  } catch (error) {
+    if (errorCode(error) === 'ENOENT') return 0;
+    throw error;
+  }
+}
+
+function warningsFor(root: string, files: string[], head: Head | undefined): string[] {
+  const warnings: string[] = [];
+  if (!head && files.length > 0) warnings.push(HEAD_MISSING);
+  const waiting = pendingCount(root);
+  if (waiting > 0) warnings.push(`${waiting} event(s) still in pending/.`);
+  return warnings;
+}
+
+function fail(problem: ChainProblem, seq: number, file: string, line: number, warnings: string[]): ChainFailure {
+  return { ok: false, problem, seq, file, line, warnings };
+}
+
+function brokenLink(rows: Row[], index: number, warnings: string[]): ChainFailure | undefined {
+  const row = rows[index];
+  if (!row?.event) return fail('unparseable', index === 0 ? 1 : (rows[index - 1]?.event?.seq ?? 0) + 1, row?.file ?? '', row?.line ?? 0, warnings);
+  const event = row.event;
+  const previous = index === 0 ? undefined : rows[index - 1]?.event;
+  const expected = previous ? previous.seq + 1 : 1;
+  const prevHash = previous ? previous.hash : GENESIS;
+  const { hash, ...body } = event;
+  if (eventHash(body) !== hash) return fail('edited', event.seq, row.file, row.line, warnings);
+  if (event.seq === expected && event.prevHash === prevHash) return undefined;
+  if (event.seq < expected) return fail('reordered', event.seq, row.file, row.line, warnings);
+  const inversion = rows.slice(index + 1).some((later) => later.event !== undefined && later.event.seq < event.seq);
+  if (inversion || event.seq === expected) return fail('reordered', event.seq, row.file, row.line, warnings);
+  return fail('missing', expected, row.file, row.line, warnings);
+}
+
+/** First problem in the chain. A cut-off tail is `missing` at HEAD's seq. A missing HEAD is a warning. */
+export function verifyChain(root: string): ChainResult {
+  const files = logFiles(root);
+  const head = readHead(root);
+  const warnings = warningsFor(root, files, head);
+  const rows = files.flatMap((file) => rowsIn(file));
+  for (let i = 0; i < rows.length; i += 1) {
+    const problem = brokenLink(rows, i, warnings);
+    if (problem) return problem;
+  }
+  const last = rows.at(-1)?.event;
+  if (head && (!last || head.seq > last.seq)) {
+    return fail('missing', head.seq, head.file, 0, warnings);
+  }
+  if (head && last && head.seq === last.seq && head.hash !== last.hash) {
+    return fail('edited', head.seq, head.file, rows.at(-1)?.line ?? 0, warnings);
+  }
+  if (head && last && head.seq < last.seq) warnings.push('HEAD is behind the last event.');
+  return { ok: true, seq: last?.seq ?? 0, hash: last?.hash ?? GENESIS, warnings };
+}
+
+function matches(event: BlackBoxEvent, query: ReadQuery): boolean {
+  if (query.sessionId !== undefined && event.sessionId !== query.sessionId) return false;
+  if (query.kinds && !query.kinds.includes(event.kind)) return false;
+  if (query.since && Date.parse(event.ts) < query.since.getTime()) return false;
+  return true;
+}
+
+/** Events in arrival order. One file at a time. Lines that do not parse are skipped. */
+export function readEvents(root: string, query: ReadQuery = {}): BlackBoxEvent[] {
+  const events: BlackBoxEvent[] = [];
+  for (const file of logFiles(root)) {
+    for (const row of rowsIn(file)) {
+      if (row.event && matches(row.event, query)) events.push(row.event);
+    }
+  }
+  return events;
+}

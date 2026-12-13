@@ -13,10 +13,12 @@ export function runNode(
   args: string[],
   cwd: string,
   env: NodeJS.ProcessEnv,
+  input?: string,
 ): { status: number | null; stdout: string; stderr: string } {
   const result = spawnSync(process.execPath, [script, ...args], {
     cwd,
     env,
+    input,
     encoding: 'utf8',
     windowsHide: true,
   });

@@ -1,0 +1,160 @@
+[
+  {
+    "hook_event_name": "sessionStart",
+    "conversation_id": "c1",
+    "cwd": "__CWD__",
+    "user_email": "person@example.com",
+    "transcript_path": "TRANSCRIPT-DO-NOT-STORE"
+  },
+  {
+    "hook_event_name": "sessionEnd",
+    "conversation_id": "c1",
+    "cwd": "__CWD__",
+    "user_email": "person@example.com",
+    "transcript_path": "TRANSCRIPT-DO-NOT-STORE",
+    "reason": "done"
+  },
+  {
+    "hook_event_name": "beforeSubmitPrompt",
+    "conversation_id": "c1",
+    "cwd": "__CWD__",
+    "user_email": "person@example.com",
+    "transcript_path": "TRANSCRIPT-DO-NOT-STORE",
+    "prompt": "please use AKIAIOSFODNN7EXAMPLE"
+  },
+  {
+    "hook_event_name": "beforeShellExecution",
+    "conversation_id": "c1",
+    "cwd": "__CWD__",
+    "user_email": "person@example.com",
+    "transcript_path": "TRANSCRIPT-DO-NOT-STORE",
+    "command": "Get-Content __FILE__ AKIAIOSFODNN7EXAMPLE"
+  },
+  {
+    "hook_event_name": "beforeMCPExecution",
+    "conversation_id": "c1",
+    "cwd": "__CWD__",
+    "user_email": "person@example.com",
+    "transcript_path": "TRANSCRIPT-DO-NOT-STORE",
+    "tool_name": "list",
+    "mcp_server_name": "db",
+    "tool_input": "{\"q\":\"AKIAIOSFODNN7EXAMPLE\"}"
+  },
+  {
+    "hook_event_name": "beforeReadFile",
+    "conversation_id": "c1",
+    "cwd": "__CWD__",
+    "user_email": "person@example.com",
+    "transcript_path": "TRANSCRIPT-DO-NOT-STORE",
+    "file_path": "__FILE__",
+    "content": "FILEBODY-DO-NOT-STORE"
+  },
+  {
+    "hook_event_name": "preToolUse",
+    "conversation_id": "c1",
+    "cwd": "__CWD__",
+    "user_email": "person@example.com",
+    "transcript_path": "TRANSCRIPT-DO-NOT-STORE",
+    "tool_name": "Delete",
+    "tool_input": {
+      "path": "__FILE__"
+    }
+  },
+  {
+    "hook_event_name": "postToolUse",
+    "conversation_id": "c1",
+    "cwd": "__CWD__",
+    "user_email": "person@example.com",
+    "transcript_path": "TRANSCRIPT-DO-NOT-STORE",
+    "tool_name": "Read",
+    "tool_input": {
+      "file_path": "__FILE__"
+    },
+    "tool_response": "token AKIAIOSFODNN7EXAMPLE"
+  },
+  {
+    "hook_event_name": "postToolUseFailure",
+    "conversation_id": "c1",
+    "cwd": "__CWD__",
+    "user_email": "person@example.com",
+    "transcript_path": "TRANSCRIPT-DO-NOT-STORE",
+    "tool_name": "Read",
+    "tool_response": "failed"
+  },
+  {
+    "hook_event_name": "afterShellExecution",
+    "conversation_id": "c1",
+    "cwd": "__CWD__",
+    "user_email": "person@example.com",
+    "transcript_path": "TRANSCRIPT-DO-NOT-STORE",
+    "command": "echo __FILE__"
+  },
+  {
+    "hook_event_name": "afterMCPExecution",
+    "conversation_id": "c1",
+    "cwd": "__CWD__",
+    "user_email": "person@example.com",
+    "transcript_path": "TRANSCRIPT-DO-NOT-STORE",
+    "tool_name": "list",
+    "mcp_server_name": "db"
+  },
+  {
+    "hook_event_name": "afterFileEdit",
+    "conversation_id": "c1",
+    "cwd": "__CWD__",
+    "user_email": "person@example.com",
+    "transcript_path": "TRANSCRIPT-DO-NOT-STORE",
+    "file_path": "__FILE__",
+    "edits": [
+      {
+        "old_string": "EDITBODY-DO-NOT-STORE",
+        "new_string": "next"
+      }
+    ]
+  },
+  {
+    "hook_event_name": "subagentStart",
+    "conversation_id": "c1",
+    "cwd": "__CWD__",
+    "user_email": "person@example.com",
+    "transcript_path": "TRANSCRIPT-DO-NOT-STORE",
+    "agent_type": "explore"
+  },
+  {
+    "hook_event_name": "subagentStop",
+    "conversation_id": "c1",
+    "cwd": "__CWD__",
+    "user_email": "person@example.com",
+    "transcript_path": "TRANSCRIPT-DO-NOT-STORE"
+  },
+  {
+    "hook_event_name": "preCompact",
+    "conversation_id": "c1",
+    "cwd": "__CWD__",
+    "user_email": "person@example.com",
+    "transcript_path": "TRANSCRIPT-DO-NOT-STORE"
+  },
+  {
+    "hook_event_name": "stop",
+    "conversation_id": "c1",
+    "cwd": "__CWD__",
+    "user_email": "person@example.com",
+    "transcript_path": "TRANSCRIPT-DO-NOT-STORE",
+    "status": "completed"
+  },
+  {
+    "hook_event_name": "afterAgentResponse",
+    "conversation_id": "c1",
+    "cwd": "__CWD__",
+    "user_email": "person@example.com",
+    "transcript_path": "TRANSCRIPT-DO-NOT-STORE",
+    "text": "answer AKIAIOSFODNN7EXAMPLE"
+  },
+  {
+    "hook_event_name": "workspaceOpen",
+    "conversation_id": "c1",
+    "cwd": "__CWD__",
+    "user_email": "person@example.com",
+    "transcript_path": "TRANSCRIPT-DO-NOT-STORE"
+  }
+]

@@ -1,5 +1,9 @@
 import { parseArgv } from './args.js';
+import { runAnchor } from './commands/anchor.js';
+import { runHook } from './commands/hook.js';
+import { runLog } from './commands/log.js';
 import { listRules, testRules } from './commands/rules.js';
+import { runVerify } from './commands/verify.js';
 import { helpText } from './help.js';
 import type { Io } from './io.js';
 import { version } from './version.js';
@@ -9,7 +13,7 @@ function notReady(name: string, io: Io): number {
   return 1;
 }
 
-function dispatch(argv: string[], io: Io): number {
+function dispatch(argv: string[], io: Io): number | Promise<number> {
   const parsed = parseArgv(argv);
   if (!parsed.ok) {
     if (argv[0] === 'hook') return 0;
@@ -31,12 +35,15 @@ function dispatch(argv: string[], io: Io): number {
   const name = parsed.command.join(' ');
   if (name === 'rules list') return listRules(parsed, io);
   if (name === 'rules test') return testRules(parsed, io);
-  if (parsed.command[0] === 'hook') return 0;
+  if (parsed.command[0] === 'hook') return runHook(parsed.positionals[0] ?? '', io);
+  if (parsed.command[0] === 'log') return runLog(parsed, io);
+  if (parsed.command[0] === 'verify') return runVerify(parsed, io);
+  if (parsed.command[0] === 'anchor') return runAnchor(io);
   return notReady(name, io);
 }
 
 /** Tests and the bin entry both call this. The bin always runs it, including through a link. */
-export function main(argv: string[], io?: Partial<Io>): number {
+export function main(argv: string[], io?: Partial<Io>): number | Promise<number> {
   const stdout = io?.stdout ?? { write(chunk: string) { process.stdout.write(chunk); } };
   const stderr = io?.stderr ?? { write(chunk: string) { process.stderr.write(chunk); } };
   const full: Io = {
@@ -46,6 +53,7 @@ export function main(argv: string[], io?: Partial<Io>): number {
     cwd: io?.cwd ?? process.cwd(),
     isTTY: io?.isTTY ?? Boolean(process.stdout.isTTY),
     columns: io?.columns ?? process.stdout.columns ?? 80,
+    ...(io?.readStdin ? { readStdin: io.readStdin } : {}),
   };
   try {
     return dispatch(argv, full);
