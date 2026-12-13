@@ -1,0 +1,6 @@
+{
+  "posix": "/home/me/project/src/file.txt",
+  "windows": "C:\\Users\\me\\project\\src\\file.txt",
+  "gitdirPosix": "gitdir: /tmp/worktree/.git",
+  "gitdirWindows": "gitdir: C:\\src\\worktree\\.git"
+}

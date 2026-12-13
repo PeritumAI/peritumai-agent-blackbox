@@ -1,0 +1,4 @@
+{
+  "posix": "rm -rf ../outside/folder",
+  "windows": "Remove-Item C:\\outside\\folder"
+}

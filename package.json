@@ -1,0 +1,45 @@
+{
+  "name": "@peritumai/blackbox",
+  "version": "0.0.0",
+  "description": "A flight recorder for AI coding agents: a tamper-evident log, Seatbelt's brakes, and a 7-day trash.",
+  "type": "module",
+  "license": "Apache-2.0",
+  "author": "Danilo Stojković",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/PeritumAI/peritumai-agent-blackbox.git"
+  },
+  "bin": {
+    "blackbox": "dist/cli.js",
+    "pai-blackbox": "dist/cli.js"
+  },
+  "files": [
+    "dist",
+    "content",
+    "README.md",
+    "LICENSE",
+    "NOTICE"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "tsup",
+    "predev": "npm run build",
+    "dev": "node dist/cli.js",
+    "test": "npm run build && vitest run",
+    "lint": "eslint . && tsc --noEmit"
+  },
+  "dependencies": {
+    "@peritumai/seatbelt": "file:../peritumai-agent-seatbelt"
+  },
+  "devDependencies": {
+    "@types/node": "24.19.5",
+    "@vitest/coverage-v8": "5.1.2",
+    "eslint": "10.16.0",
+    "tsup": "9.0.0",
+    "typescript": "6.0.3",
+    "typescript-eslint": "8.75.0",
+    "vitest": "5.1.2"
+  }
+}

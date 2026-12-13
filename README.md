@@ -4,7 +4,7 @@
 
 Pitch: *"Your agent can't permanently delete anything, and you can prove what it did."*
 
-No code yet: Cursor builds it from the prompts.
+The command-line scaffold lives in `src/`. Build and test it from Development below.
 
 ## What's in here
 
@@ -29,6 +29,21 @@ No code yet: Cursor builds it from the prompts.
 2. **Build Seatbelt first** (`../peritumai-agent-seatbelt/`, prompts 01–03): Black Box imports its engine.
 3. Run prompts 01 → 05: *"Read AGENTS.md and prompts/01-scaffold.md, then do the task. Stop when the acceptance checks pass."*
 4. **Test it on a throwaway repo first**, never on real work, until prompt 04 passes.
+
+## Development
+
+Node.js 22 or newer. Seatbelt has to be built first (`../peritumai-agent-seatbelt/dist/`).
+
+```bash
+npm install
+npm test
+npm run lint
+npm run dev -- --help
+```
+
+`npm test` builds `dist/cli.js` and then runs Vitest. `content/blackbox-defaults.json` and the package version are imported with `with { type: 'json' }` and bundled into that file. `content/` is still published so the defaults can be read on their own. `@peritumai/seatbelt` is left external: it is the one runtime dependency (`file:../peritumai-agent-seatbelt` until a published version is pinned).
+
+Tests run in `fs.mkdtemp` directories. Do not install Black Box or Seatbelt hooks into this repository.
 
 ## The month
 - **Week 1:** Seatbelt prompts 01–03 (its own kit).
