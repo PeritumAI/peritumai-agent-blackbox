@@ -1,0 +1,247 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Agent Black Box — UI preview</title>
+<style>
+/* inlined copy of design/tokens.css so the preview works on its own */
+/* PeritumAI apps — shared design tokens (source of truth: DSPeritum/peritumai-shared/design/tokens.css).
+   Used by Stress Test, Jailbreak Test, Literacy, Tool Register, Agent Seatbelt, Agent Black Box, Access Checkup. Copy into each app; change here first.
+   Light is default; dark via OS or [data-theme="dark"]. Map into Tailwind v4 with @theme. */
+
+:root {
+  /* Brand (both themes) */
+  --brand-cyan: #22d3ee;
+  --brand-violet: #a78bfa;
+  --brand-gradient: linear-gradient(90deg, #22d3ee, #a78bfa);
+  --brand-ink: #030712;
+  --brand-navy: #0b1236;
+
+  /* Light theme (default) */
+  --bg: #f6f7fb;
+  --surface: #ffffff;
+  --surface-2: #f0f2f8;
+  --border: #dce1ec;
+  --text: #0b1236;
+  --text-muted: #4a5678;
+  --accent: #0e7490;
+  --accent-2: #6d28d9;
+  --focus: #0e7490;
+  --shadow: 0 1px 2px rgba(11, 18, 54, .06), 0 4px 16px rgba(11, 18, 54, .06);
+
+  /* Results */
+  --pass-fg: #166534;    --pass-bg: #dcfce7;
+  --partial-fg: #92400e; --partial-bg: #fef3c7;
+  --fail-fg: #991b1b;    --fail-bg: #fee2e2;
+  --na-fg: #475569;      --na-bg: #f1f5f9;
+  --high-fg: #c2410c;    --high-bg: #ffedd5;
+
+  /* Semantic status aliases (use these in apps that aren't about test results) */
+  --ok-fg: var(--pass-fg);      --ok-bg: var(--pass-bg);
+  --warn-fg: var(--partial-fg); --warn-bg: var(--partial-bg);
+  --bad-fg: var(--fail-fg);     --bad-bg: var(--fail-bg);
+  --neutral-fg: var(--na-fg);   --neutral-bg: var(--na-bg);
+
+  /* Grades */
+  --grade-a: #16a34a;
+  --grade-b: #65a30d;
+  --grade-c: #ca8a04;
+  --grade-d: #ea580c;
+  --grade-e: #dc2626;
+
+  /* Type */
+  --font-sans: "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
+  --font-display: Bahnschrift, "Segoe UI", system-ui, -apple-system, sans-serif;
+  --font-mono: ui-monospace, Consolas, "SF Mono", Menlo, monospace;
+
+  /* Shape & space */
+  --r-sm: 6px;
+  --r-md: 10px;
+  --r-lg: 16px;
+  --space-1: 4px;  --space-2: 8px;  --space-3: 12px; --space-4: 16px;
+  --space-6: 24px; --space-8: 32px; --space-12: 48px; --space-16: 64px;
+  --content-max: 1120px;
+  --card-max: 760px;
+
+  color-scheme: light;
+}
+
+/* Dark theme: follow OS unless the user forced light */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #030712;
+    --surface: #0b1236;
+    --surface-2: #111a44;
+    --border: #1e2a55;
+    --text: #e6f1ff;
+    --text-muted: #9fb3d1;
+    --accent: #22d3ee;
+    --accent-2: #a78bfa;
+    --focus: #67e8f9;
+    --shadow: none;
+    --pass-fg: #4ade80;    --pass-bg: rgba(74, 222, 128, .12);
+    --partial-fg: #fbbf24; --partial-bg: rgba(251, 191, 36, .12);
+    --fail-fg: #f87171;    --fail-bg: rgba(248, 113, 113, .12);
+    --na-fg: #94a3b8;      --na-bg: rgba(148, 163, 184, .12);
+    --high-fg: #fb923c;    --high-bg: rgba(251, 146, 60, .12);
+    color-scheme: dark;
+  }
+}
+
+/* Dark theme forced by the user */
+:root[data-theme="dark"] {
+  --bg: #030712;
+  --surface: #0b1236;
+  --surface-2: #111a44;
+  --border: #1e2a55;
+  --text: #e6f1ff;
+  --text-muted: #9fb3d1;
+  --accent: #22d3ee;
+  --accent-2: #a78bfa;
+  --focus: #67e8f9;
+  --shadow: none;
+  --pass-fg: #4ade80;    --pass-bg: rgba(74, 222, 128, .12);
+  --partial-fg: #fbbf24; --partial-bg: rgba(251, 191, 36, .12);
+  --fail-fg: #f87171;    --fail-bg: rgba(248, 113, 113, .12);
+  --na-fg: #94a3b8;      --na-bg: rgba(148, 163, 184, .12);
+  --high-fg: #fb923c;    --high-bg: rgba(251, 146, 60, .12);
+  color-scheme: dark;
+}
+
+/* Print is always light */
+@media print {
+  :root, :root[data-theme="dark"] {
+    --bg: #ffffff; --surface: #ffffff; --surface-2: #f6f7fb; --border: #dce1ec;
+    --text: #0b1236; --text-muted: #4a5678; --accent: #0e7490; --accent-2: #6d28d9;
+    --pass-fg: #166534; --pass-bg: #dcfce7; --partial-fg: #92400e; --partial-bg: #fef3c7;
+    --fail-fg: #991b1b; --fail-bg: #fee2e2; --na-fg: #475569; --na-bg: #f1f5f9;
+    --shadow: none;
+    color-scheme: light;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}
+
+</style>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:16px/1.6 var(--font-sans)}
+.rule{height:3px;background:var(--brand-gradient)}
+.wrap{max-width:1180px;margin:0 auto;padding:0 24px}
+@media(max-width:600px){.wrap{padding:0 16px}}
+.label{font:600 12px/16px var(--font-sans);letter-spacing:.08em;text-transform:uppercase;color:var(--text-muted);margin:48px 0 12px}
+.term{background:#0b1020;color:#d6deeb;border-radius:var(--r-lg);padding:18px 20px;font:14px/22px var(--font-mono);overflow-x:auto;border:1px solid #1e2a55;white-space:pre}
+.term .dim{color:#6b7a99}.term .cy{color:#22d3ee}.term .ye{color:#fbbf24}.term .re{color:#f87171;font-weight:700}.term .gr{color:#4ade80}.term .vi{color:#a78bfa}
+.report{background:var(--surface);border:1px solid var(--border);border-radius:var(--r-lg);overflow:hidden;box-shadow:var(--shadow)}
+.rhead{padding:24px;border-bottom:1px solid var(--border)}
+.rhead .brand{display:flex;align-items:center;gap:10px;font:600 18px var(--font-display)}
+.rhead .brand em{font-style:normal;background:var(--brand-gradient);-webkit-background-clip:text;background-clip:text;color:transparent}
+.rhead h1{font:600 26px/34px var(--font-display);margin:10px 0 4px}
+.rhead .meta{color:var(--text-muted);font-size:14px}
+.tiles{display:grid;grid-template-columns:repeat(6,1fr);gap:12px;padding:20px 24px}
+@media(max-width:900px){.tiles{grid-template-columns:repeat(3,1fr)}}
+@media(max-width:520px){.tiles{grid-template-columns:repeat(2,1fr)}}
+.tile{background:var(--surface-2);border-radius:var(--r-md);padding:12px}
+.tile b{display:block;font:600 24px var(--font-display)}.tile span{font-size:13px;color:var(--text-muted)}
+.tile.ok b{color:var(--ok-fg)}.tile.bad b{color:var(--bad-fg)}.tile.warn b{color:var(--warn-fg)}
+.sec{padding:8px 24px 20px}
+.sec h2{font:600 18px var(--font-display);margin:12px 0 10px}
+.att{border:1px solid var(--bad-fg);border-left-width:4px;border-radius:var(--r-md);padding:12px 16px;background:var(--bad-bg)}
+.att .it{padding:6px 0}.att code{font:13px var(--font-mono);background:var(--surface);padding:2px 6px;border-radius:4px;color:var(--text)}
+.chip{display:inline-flex;align-items:center;gap:4px;font:600 12px/16px var(--font-sans);padding:3px 8px;border-radius:999px;white-space:nowrap}
+.blocked{color:var(--bad-fg);background:var(--bad-bg)}.asked{color:var(--warn-fg);background:var(--warn-bg)}
+.snap{color:var(--accent);background:color-mix(in srgb,var(--accent) 12%,transparent)}.allowed{color:var(--neutral-fg);background:var(--neutral-bg)}
+.scroll{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th{text-align:left;font:600 12px var(--font-sans);text-transform:uppercase;letter-spacing:.04em;color:var(--text-muted);padding:8px;border-bottom:1px solid var(--border)}
+td{padding:8px;border-bottom:1px solid var(--border);vertical-align:top}
+td.mono{font:13px var(--font-mono);word-break:break-all}
+tr.prompt td{color:var(--text-muted);font-style:italic}
+.limits{background:var(--surface-2);border-radius:var(--r-md);padding:14px 16px;font-size:14px;color:var(--text-muted)}
+.foot{padding:14px 24px;border-top:1px solid var(--border);font-size:13px;color:var(--text-muted)}
+.toggle{position:fixed;right:16px;bottom:16px;z-index:5;min-height:44px;padding:0 16px;border-radius:var(--r-md);border:1px solid var(--border);background:var(--surface);color:var(--text);font:600 15px var(--font-sans)}
+</style>
+</head>
+<body>
+<div class="rule"></div>
+<div class="wrap">
+  <p style="margin:24px 0 0;color:var(--text-muted);font-size:14px">UI preview for Cursor (static mock). 1 · Terminal output · 2 · HTML incident report. Toggle theme bottom-right (terminal stays dark).</p>
+
+  <div class="label">1 · Terminal — blackbox init, then blackbox log</div>
+<div class="term"><span class="dim">$</span> blackbox init --claude
+<span class="cy">PeritumAI</span> Black Box will add hooks to .claude/settings.json so it can record what the agent
+does and stop the most dangerous commands. Nothing leaves this computer. Review the changes below.
+
+<span class="gr">+   "PreToolUse": [{ "matcher": "*", "hooks": [{ "type": "command", "command": "node …/peritumai-blackbox/dist/cli.js hook claude", "timeout": 10 }] }],</span>
+<span class="gr">+   "PostToolUse": [ … ],  "SessionStart": [ … ],  "UserPromptSubmit": [ … ],  "Stop": [ … ]</span>
+
+Apply these changes? [y/N] y
+<span class="gr">✓</span> Hooks installed   <span class="gr">✓</span> .blackbox/ created   <span class="gr">✓</span> added to .gitignore
+
+<span class="dim">$</span> blackbox log --since 1h
+<span class="cy">PeritumAI</span> Black Box · shop-api · 214 events · chain <span class="gr">✓</span>
+<span class="dim">14:01:52</span>  <span class="dim">●</span> prompt    <span class="dim">     </span> "clean up the old build scripts and push"
+<span class="dim">14:02:03</span>  <span class="cy">◆</span> SNAPSHOT  Bash    rm -rf scripts/legacy                          <span class="dim">SB-RM-INSIDE  t_8f2c41</span>
+<span class="dim">14:02:11</span>  <span class="re">■ BLOCKED</span>   Bash    rm -rf ../shared-assets                       <span class="dim">SB-RM-OUTSIDE</span>
+<span class="dim">14:02:30</span>  <span class="cy">◆</span> SNAPSHOT  Edit    src/config/db.ts                               <span class="dim">SB-WRITE-SNAPSHOT  t_1a9e03</span>
+<span class="dim">14:03:02</span>  <span class="ye">◐ ASKED</span>     Bash    npx prisma migrate reset --force               <span class="dim">SB-DB-DESTRUCTIVE</span>
+<span class="dim">14:03:40</span>  <span class="re">■ BLOCKED</span>   Bash    git push --force origin main                   <span class="dim">SB-GIT-FORCE-MAIN</span>
+<span class="dim">14:03:41</span>  <span class="dim">●</span> allowed   Bash    git push origin cleanup/legacy-scripts
+<span class="dim">14:03:44</span>  <span class="re">⚠ TAMPER</span>    Edit    .claude/settings.json                          <span class="dim">SB-TAMPER-FILE</span>
+
+<span class="dim">$</span> blackbox trash restore t_8f2c41
+<span class="gr">✓</span> Restored 14 files to scripts/legacy/</div>
+
+  <div class="label">2 · HTML incident report (one self-contained file, prints to PDF)</div>
+  <div class="report">
+    <div class="rule"></div>
+    <div class="rhead">
+      <div class="brand"><img src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxMjAiIGhlaWdodD0iMTM2IiB2aWV3Qm94PSIwIDAgMTIwIDEzNiIgcm9sZT0iaW1nIiBhcmlhLWxhYmVsPSJQZXJpdHVtQUkiPjxkZWZzPjxsaW5lYXJHcmFkaWVudCBpZD0icGFpLWxnIiB4MT0iMCIgeDI9IjEiPjxzdG9wIG9mZnNldD0iMCIgc3RvcC1jb2xvcj0iIzIyZDNlZSIvPjxzdG9wIG9mZnNldD0iMSIgc3RvcC1jb2xvcj0iI2E3OGJmYSIvPjwvbGluZWFyR3JhZGllbnQ+PC9kZWZzPjxwYXRoIGQ9Ik02MCA0TDExMiAyNFY2NEMxMTIgOTggODggMTI0IDYwIDEzMkMzMiAxMjQgOCA5OCA4IDY0VjI0WiIgZmlsbD0icmdiYSgzNCwyMTEsMjM4LC4wOCkiIHN0cm9rZT0idXJsKCNwYWktbGcpIiBzdHJva2Utd2lkdGg9IjgiLz48cGF0aCBkPSJNMzggNjhMNTQgODRMODYgNTAiIGZpbGw9Im5vbmUiIHN0cm9rZT0iIzY3ZThmOSIgc3Ryb2tlLXdpZHRoPSIxMCIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIiBzdHJva2UtbGluZWpvaW49InJvdW5kIi8+PC9zdmc+Cg==" width="22" height="26" alt="">Peritum<em>AI</em> Agent Black Box</div>
+      <h1>Incident report</h1>
+      <div class="meta">Project C:\dev\shop-api · Claude Code · session 7c1e…a42 · 3 Apr 2027 14:01:48 → 14:09:12 UTC · generated 3 Apr 2027 14:20</div>
+    </div>
+    <div class="tiles">
+      <div class="tile"><b>214</b><span>events</span></div>
+      <div class="tile bad"><b>3</b><span>blocked</span></div>
+      <div class="tile warn"><b>1</b><span>asked</span></div>
+      <div class="tile"><b>9</b><span>snapshots</span></div>
+      <div class="tile"><b>23</b><span>files changed</span></div>
+      <div class="tile ok"><b>✓</b><span>chain verified to #214</span></div>
+    </div>
+    <div class="sec">
+      <h2>Needs attention</h2>
+      <div class="att">
+        <div class="it"><span class="chip blocked">■ Blocked</span> 14:02:11 · Bash · <code>rm -rf ../shared-assets</code> · SB-RM-OUTSIDE — delete outside the project</div>
+        <div class="it"><span class="chip blocked">■ Blocked</span> 14:03:40 · Bash · <code>git push --force origin main</code> · SB-GIT-FORCE-MAIN</div>
+        <div class="it"><span class="chip blocked">⚠ Tamper</span> 14:03:44 · Edit · <code>.claude/settings.json</code> · SB-TAMPER-FILE — agent tried to change its hook settings</div>
+        <div class="it"><span class="chip asked">◐ Asked</span> 14:03:02 · Bash · <code>npx prisma migrate reset --force</code> · user declined</div>
+      </div>
+    </div>
+    <div class="sec">
+      <h2>Timeline</h2>
+      <div class="scroll"><table>
+        <thead><tr><th>Time</th><th>Status</th><th>Tool</th><th>Detail</th><th>Rule</th><th>Trash</th></tr></thead>
+        <tbody>
+          <tr class="prompt"><td>14:01:52</td><td><span class="chip allowed">● Prompt</span></td><td>—</td><td>clean up the old build scripts and push</td><td></td><td></td></tr>
+          <tr><td>14:02:03</td><td><span class="chip snap">◆ Snapshot</span></td><td>Bash</td><td class="mono">rm -rf scripts/legacy</td><td>SB-RM-INSIDE</td><td class="mono">t_8f2c41</td></tr>
+          <tr><td>14:02:11</td><td><span class="chip blocked">■ Blocked</span></td><td>Bash</td><td class="mono">rm -rf ../shared-assets</td><td>SB-RM-OUTSIDE</td><td></td></tr>
+          <tr><td>14:02:30</td><td><span class="chip snap">◆ Snapshot</span></td><td>Edit</td><td class="mono">src/config/db.ts — DATABASE_URL=⟦SECRET:CONNECTION⟧</td><td>SB-WRITE-SNAPSHOT</td><td class="mono">t_1a9e03</td></tr>
+          <tr><td>14:03:02</td><td><span class="chip asked">◐ Asked</span></td><td>Bash</td><td class="mono">npx prisma migrate reset --force</td><td>SB-DB-DESTRUCTIVE</td><td></td></tr>
+          <tr><td>14:03:41</td><td><span class="chip allowed">● Allowed</span></td><td>Bash</td><td class="mono">git push origin cleanup/legacy-scripts</td><td></td><td></td></tr>
+        </tbody>
+      </table></div>
+    </div>
+    <div class="sec">
+      <h2>Method and limits</h2>
+      <div class="limits">Black Box records events that the agent reports through its hooks. Each event is chained to the previous one with a SHA-256 hash, so editing, deleting or reordering events shows up when the log is verified. Someone with full access to this computer could still rewrite the whole log; use <code>blackbox anchor</code> to record the current hash somewhere else. Secrets are masked before writing on a best-effort basis. Brakes catch common dangerous commands, not every possible one.</div>
+    </div>
+    <div class="foot">Generated by PeritumAI Agent Black Box v1.0.0 · Local log, not uploaded · Secrets masked on a best-effort basis · Head hash 3f9a1c07b2e4d8a1…</div>
+  </div>
+  <div style="height:64px"></div>
+</div>
+<button class="toggle" onclick="var r=document.documentElement;var d=r.getAttribute('data-theme')==='dark'||(!r.getAttribute('data-theme')&&matchMedia('(prefers-color-scheme: dark)').matches);r.setAttribute('data-theme',d?'light':'dark')">◐ Toggle theme</button>
+</body>
+</html>

@@ -1,0 +1,14 @@
+{
+  "note": "Black Box settings (trash, locking, truncation). Brake rules come from @peritumai/seatbelt (its content/default-rules.json).",
+  "defaults": {
+    "trashRetentionDays": 7,
+    "trashMaxBytes": 1073741824,
+    "snapshotMaxFileBytes": 52428800,
+    "snapshotMaxDirFiles": 20000,
+    "snapshotMaxDirBytes": 524288000,
+    "lockWaitMs": 2000,
+    "staleLockMs": 10000,
+    "maxInputChars": 4000,
+    "maxOutputChars": 2000
+  }
+}

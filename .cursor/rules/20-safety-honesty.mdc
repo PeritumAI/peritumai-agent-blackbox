@@ -1,0 +1,11 @@
+---
+description: Safety and honesty rules for brakes, logs and wording
+alwaysApply: true
+---
+
+- Never claim the tool "prevents all damage", is "unbreakable", "tamper-proof" or "makes agents safe". Use "blocks common dangerous commands", "tamper-evident", "keeps a 7-day trash".
+- Brake rules come only from `@peritumai/seatbelt`; don't weaken or override a deny rule in Black Box.
+- When in doubt whether a command is dangerous → `ask`, not `allow`.
+- Snapshot before allowing deletes/overwrites inside the project; if the snapshot fails, the rule decides (`onSnapshotFail`: ask by default).
+- Logs and trash stay in `.blackbox/` with user-only file permissions where the OS supports it (0600 files, 0700 dirs).
+- Masking is best-effort: say so in docs and report footer.

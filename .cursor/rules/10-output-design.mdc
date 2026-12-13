@@ -1,0 +1,11 @@
+---
+description: Terminal output and HTML report design rules
+globs: src/ui/**/*.ts, src/report/**/*.ts, src/commands/**/*.ts
+alwaysApply: false
+---
+
+- Terminal: follow `docs/04-DESIGN.md` symbols and colors; respect `NO_COLOR`, `FORCE_COLOR`, non-TTY (plain text); width-aware truncation; never print secrets.
+- Messages to the agent (deny/ask reasons) are short, factual and tell the agent what to do instead ("Ask the user to run this themselves").
+- HTML report: one self-contained file (inline CSS from `design/tokens.css` values, no external fonts/scripts, no JS required to read it; optional tiny inline JS only for filtering). Light by default, dark via `prefers-color-scheme`, print always light.
+- All event text in the report is HTML-escaped (`escapeHtml` util, unit-tested). Never inject raw command text.
+- Statuses always icon + word (Allowed / Asked / Blocked / Snapshot / Error / Tamper warning), never color alone.

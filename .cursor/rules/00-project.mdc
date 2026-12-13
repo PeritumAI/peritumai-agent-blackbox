@@ -1,0 +1,11 @@
+---
+description: Project overview, stack and hard rules for PeritumAI Agent Black Box
+alwaysApply: true
+---
+
+- Product: Node + TypeScript CLI that records AI coding agents' actions in a hash-chained local log, brakes dangerous commands, trashes files before deletion/overwrite, masks secrets, and writes an HTML incident report. Specs in `docs/`, instructions in `AGENTS.md`.
+- One runtime dependency: `@peritumai/seatbelt` (rules, shell parsing, masking, agent adapters — never re-implement them here); ESM; single bundled `dist/cli.js`; Node ≥ 22.
+- Hooks fail open (allow) on internal errors except rules with `failClosed: true`; never crash the agent; finish < 1 s.
+- Mask secrets before hashing/writing. No network calls. No telemetry.
+- Never install Black Box hooks into this repo's own agent config; tests use temp dirs.
+- `npm run lint && npm test && npm run build` before done. Commit, don't push.
