@@ -2,7 +2,7 @@
 
 > A free, open-source **flight recorder for AI coding agents** (Claude Code first, then Cursor, then more). It records everything the agent does in a **tamper-evident, hash-chained log**, **includes PeritumAI Agent Seatbelt's brakes** (`rm -rf` outside the project, force push to main, `terraform destroy`, dropping databases — via the `@peritumai/seatbelt` library), keeps **deleted and overwritten files in a 7-day trash**, masks secrets in the log with PeritumAI Protect's patterns, and turns a session into an **incident report** (HTML → PDF).
 
-Pitch: *"Your agent can't permanently delete anything, and you can prove what it did."*
+A flight recorder and seatbelt for AI coding agents. Black Box records what an agent reports through its hooks, blocks common dangerous commands, and keeps a 7-day trash for files it snapshots. The log is tamper-evident. Secrets are masked on a best-effort basis.
 
 The command-line scaffold lives in `src/`. Build and test it from Development below.
 

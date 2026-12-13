@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmdirSync, rmSync, symlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -10,6 +10,26 @@ const made: string[] = [];
 afterEach(() => {
   for (const dir of made.splice(0)) rmSync(dir, { recursive: true, force: true });
 });
+
+/** Windows uses a directory junction. Other platforms use a file symlink, as npm does. */
+function runLinked(args: string[], cwd: string, env: NodeJS.ProcessEnv) {
+  if (process.platform === 'win32') {
+    const link = path.join(cwd, 'dist-link');
+    symlinkSync(path.dirname(blackboxCli), link, 'junction');
+    try {
+      return runNode(path.join(link, 'cli.js'), args, cwd, env);
+    } finally {
+      rmdirSync(link);
+    }
+  }
+  const link = path.join(cwd, 'blackbox');
+  symlinkSync(blackboxCli, link);
+  try {
+    return runNode(link, args, cwd, env);
+  } finally {
+    rmSync(link, { force: true });
+  }
+}
 
 function workspace(): { cwd: string; env: NodeJS.ProcessEnv } {
   const dir = mkdtempSync(path.join(tmpdir(), 'blackbox-cli-'));
@@ -73,6 +93,33 @@ describe('dist/cli.js', () => {
     expect(existsSync(path.join(cwd, '.claude'))).toBe(false);
     expect(existsSync(path.join(cwd, '.cursor'))).toBe(false);
     expect(existsSync(path.join(cwd, '.blackbox'))).toBe(false);
+  });
+
+  it('prints the version when the built cli is started through a link', () => {
+    const { cwd, env } = workspace();
+    const result = runLinked(['--version'], cwd, env);
+    expect(result.status, result.stderr).toBe(0);
+    expect(result.stdout.trim()).toBe('0.0.0');
+    expect(result.stderr).toBe('');
+  });
+
+  it('dry-runs PowerShell as a shell command and leaves out the Seatbelt-only snapshot note', () => {
+    const { cwd, env } = workspace();
+    const command = 'Remove-Item -Recurse -Force C:\\Users\\Dell\\Documents';
+    const ours = runNode(blackboxCli, ['rules', 'test', command, '--tool', 'PowerShell'], cwd, env);
+    const theirs = runNode(seatbeltCli, ['rules', 'test', command, '--tool', 'PowerShell'], cwd, env);
+    expect(ours.status).toBe(0);
+    expect(theirs.status).toBe(0);
+    expect(ours.stdout).toBe(theirs.stdout);
+    expect(ours.stdout).toContain('BLOCKED');
+    expect(ours.stdout).not.toContain('no matching rule');
+
+    const snap = runNode(blackboxCli, ['rules', 'test', 'rm -rf src'], cwd, env);
+    const seatbeltSnap = runNode(seatbeltCli, ['rules', 'test', 'rm -rf src'], cwd, env);
+    expect(snap.status).toBe(0);
+    expect(snap.stdout).toContain('SB-RM-INSIDE');
+    expect(snap.stdout).not.toContain('Seatbelt alone allows this');
+    expect(seatbeltSnap.stdout).toContain('Seatbelt alone allows this');
   });
 
   it('starts with a shebang', () => {

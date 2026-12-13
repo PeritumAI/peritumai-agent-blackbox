@@ -7,6 +7,7 @@ import {
   loadRules,
   rulesJson,
   rulesTable,
+  rulesTestEvent,
 } from '@peritumai/seatbelt';
 import type { ParsedArgs } from '../args.js';
 import type { Io } from '../io.js';
@@ -26,31 +27,17 @@ export function listRules(parsed: ParsedArgs, io: Io): number {
   return 0;
 }
 
-/**
- * Same text as Seatbelt's `rules test`.
- * `blackBox: true` so snapshot rules fill `snapshotTargets`.
- */
+/** Dry-run through Seatbelt. `{ blackBox: true }` fills snapshot targets and leaves out the standalone note. */
 export function testRules(parsed: ParsedArgs, io: Io): number {
   const command = parsed.positionals[0] ?? '';
   const cwd = typeof parsed.flags.cwd === 'string' ? parsed.flags.cwd : io.cwd;
   const requested = typeof parsed.flags.tool === 'string' ? parsed.flags.tool : 'Bash';
-  const lower = requested.toLowerCase();
-  const tool = lower === 'mcp' ? command : requested;
   const branch = typeof parsed.flags.branch === 'string' ? parsed.flags.branch : () => currentBranch(cwd);
   const root = findProjectRoot(cwd);
   const loaded = loadRules({ projectRoot: root });
   warn(io, loaded.warnings);
-  const input = lower === 'mcp' ? { tool: command } : lower === 'bash' ? { command } : { file_path: command };
   const decision = decide(
-    {
-      agent: 'claude-code',
-      sessionId: 'rules-test',
-      cwd,
-      kind: 'pre_tool',
-      tool,
-      input,
-      raw: { command, tool },
-    },
+    rulesTestEvent({ command, tool: requested, cwd }),
     loaded,
     {
       projectRoot: root,
@@ -59,7 +46,10 @@ export function testRules(parsed: ParsedArgs, io: Io): number {
     },
   );
   const color = shouldColor({ isTTY: io.isTTY, env: io.env });
-  const text = parsed.flags.json === true ? `${JSON.stringify(decision)}\n` : formatRulesTest(decision, loaded, root, color);
+  const text =
+    parsed.flags.json === true
+      ? `${JSON.stringify(decision)}\n`
+      : formatRulesTest(decision, loaded, root, color, { blackBox: true });
   io.stdout.write(text);
   return 0;
 }

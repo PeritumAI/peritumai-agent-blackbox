@@ -57,13 +57,15 @@ Write a self-contained HTML incident report.`,
   rules list [--json]
   rules test "<command>" [--tool Bash] [--cwd path] [--branch name] [--json]
 
-list prints Seatbelt's rules. test dry-runs a command with snapshots enabled.`,
+list prints Seatbelt's rules. test dry-runs a command with snapshots enabled.
+--tool defaults to Bash. Use --tool PowerShell for Windows commands.`,
   'rules list': `Usage: blackbox rules list [--json]
 
 Print id, tool, action, severity and title in Seatbelt's layout.`,
   'rules test': `Usage: blackbox rules test "<command>" [--tool Bash] [--cwd path] [--branch name] [--json]
 
-Dry-run a command. Prints Seatbelt's BLOCKED, ASKED, SNAPSHOT or OK line.`,
+Dry-run a command. Prints Seatbelt's BLOCKED, ASKED, SNAPSHOT or OK line.
+--tool defaults to Bash. Use --tool PowerShell for Windows commands.`,
   status: `Usage: blackbox status
 
 Show whether hooks are installed, the log, and the trash.`,

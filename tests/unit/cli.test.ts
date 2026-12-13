@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { main } from '../../src/cli.js';
+import { main } from '../../src/main.js';
 
 function run(argv: string[], env: NodeJS.ProcessEnv = {}): { code: number; stdout: string; stderr: string } {
   let stdout = '';
@@ -25,7 +25,7 @@ describe('main', () => {
     const version = run(['--version']);
     expect(version).toMatchObject({ code: 0, stdout: '0.0.0\n' });
     expect(run(['rules', '--help']).stdout).toContain('rules list');
-    expect(run(['rules', 'test', '--help']).stdout).toContain('--tool');
+    expect(run(['rules', 'test', '--help']).stdout).toContain('--tool PowerShell');
   });
 
   it('fail-opens a hook call: exit 0 and no output', () => {
