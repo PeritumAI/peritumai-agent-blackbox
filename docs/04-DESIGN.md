@@ -19,7 +19,7 @@ Brand: shared PeritumAI system (`design/DESIGN-SYSTEM.md`, `design/tokens.css`).
 
 ## 2. Messages to the agent (deny/ask reasons)
 - Format (from Seatbelt's rules): `Seatbelt rule <ID>: <what was blocked> is blocked/needs confirmation. <What to do instead.>`
-- Short (≤ 240 chars), factual, never scolding. Deny/ask messages come from Seatbelt's rules ("Seatbelt rule SB-…: …"); Black Box only adds snapshot messages ("Black Box saved {target} to the 7-day trash…").
+- Short (≤ 240 chars), factual, never scolding. Deny/ask messages come from Seatbelt. On allow, Black Box prints nothing to the agent. The snapshot line in `blackbox log` and the report is where "Black Box saved {target} to the 7-day trash…" belongs.
 
 ## 3. HTML incident report
 One self-contained file (`.blackbox/reports/<session>-<date>.html`), readable without JavaScript, prints to A4.

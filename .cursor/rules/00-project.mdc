@@ -5,7 +5,7 @@ alwaysApply: true
 
 - Product: Node + TypeScript CLI that records AI coding agents' actions in a hash-chained local log, brakes dangerous commands, trashes files before deletion/overwrite, masks secrets, and writes an HTML incident report. Specs in `docs/`, instructions in `AGENTS.md`.
 - One runtime dependency: `@peritumai/seatbelt` (rules, shell parsing, masking, agent adapters — never re-implement them here); ESM; single bundled `dist/cli.js`; Node ≥ 22.
-- Hooks fail open (allow) on internal errors except rules with `failClosed: true`; never crash the agent; finish < 1 s.
+- Hooks fail open on internal errors: exit 0 and print nothing (no decision), except rules with `failClosed: true`, which deny. Never crash the agent. Hook body median under 80 ms on a 10,000-event log; the call returns inside 1 s. Do not promise the spawned process is under 80 ms.
 - Mask secrets before hashing/writing. No network calls. No telemetry.
 - Never install Black Box hooks into this repo's own agent config; tests use temp dirs.
 - `npm run lint && npm test && npm run build` before done. Commit, don't push.

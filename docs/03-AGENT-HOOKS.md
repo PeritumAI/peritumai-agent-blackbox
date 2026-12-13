@@ -221,13 +221,13 @@ See `05-AGENTS-ROADMAP.md`. One adapter per agent. Each new one gets a section h
 
 `blackbox init` replaces Seatbelt's pre-action entries when it finds them, says so, and writes one command that both brakes and records. It merges into the existing file and does not remove anyone else's hooks. It refuses a settings file that is not strict JSON and leaves that file unchanged.
 
-Fail-open by default. Claude entries omit `onFailure`. Cursor entries omit `failClosed`. `blackbox init --strict` writes `"onFailure": "block"` on each Claude entry and `"failClosed": true` on each Cursor entry. A `failClosed` rule can still deny on an internal error when `--strict` is off. That is separate from the hook-level flag.
+Fail-open by default. Claude entries omit `onFailure`. Cursor entries omit `failClosed`. `blackbox init --strict` writes `"onFailure": "block"` on the sync Claude entries only (an async hook cannot block) and `"failClosed": true` on each Cursor entry. Timeout is 10 either way. A `failClosed` rule can still deny on an internal error when `--strict` is off. That is separate from the hook-level flag.
 
 The Grok Build Terminal UI is not a v1 surface. Do not write `~/.grok/hooks/` or `<repo>/.grok/hooks/`.
 
 ### Command shape
 
-Claude Code, every platform, exec form (no shell). `command` is `process.execPath`. `args` is the absolute path of `dist/cli.js`, then `hook`, then `claude`. `timeout` is 10. Do not write a quoted shell string and do not prefix `&`. Checked on Claude Code 2.1.341: this spawns `node.exe` directly, including a path under `Program Files`.
+Claude Code, every platform, exec form (no shell). `command` is `process.execPath`. `args` is the absolute path of `dist/cli.js`, then `hook`, then `claude`. `timeout` is 10. Do not write a quoted shell string and do not prefix `&`. Checked on Claude Code 2.1.341: this spawns `node.exe` directly, including a path under `Program Files`. Black Box adds `"async": true` on recording-only entries. Sync entries (no `async`): `PreToolUse`, `PreSkillShellCommand`, `SessionStart`, `SessionEnd`. An async hook runs in the background and cannot decide. `seq` is arrival order, so an async event can land just after the one that followed it. Do not sort the chain by `ts`. `ts` is when the hook process started.
 
 The cli path has to contain `@peritumai/blackbox` (a normal npm install under `node_modules/@peritumai/blackbox/`) or `/peritumai-agent-blackbox/` (this repo). Seatbelt looks for those strings in `command` and in `args`, after turning backslashes into slashes. A copied cli that lives somewhere else is invisible to that check, so Seatbelt would install a second hook.
 
@@ -250,31 +250,31 @@ Cursor has no `args` array. `command` is one string. On Windows the Agents Windo
 
 Call `decide` with `blackBox: true`. The decision is `allow`, `ask`, `deny`, or `none`. Snapshot paths come back on `snapshotTargets`, and only when that flag is set. There is no decision value `snapshot`.
 
-Claude `PreToolUse` and `PreSkillShellCommand`: `agents.claude.respond(decision)`. `deny` and `ask` print `hookSpecificOutput`. `allow` and `none` print nothing, so the user's normal permission flow still applies. Claude's `respond` currently always sets `hookEventName` to `PreToolUse` and ignores the event argument.
+Claude `PreToolUse` and `PreSkillShellCommand`: `agents.claude.respond(decision, event)`. `deny` and `ask` print `hookSpecificOutput`. `allow` and `none` print nothing, so the user's normal permission flow still applies. Pass the event so a `PreSkillShellCommand` deny keeps that name.
 
 Cursor `beforeShellExecution`, `beforeMCPExecution`, `beforeReadFile`, and `preToolUse`: `agents.cursor.respond(decision, event)`. Pass the event. Without it, Cursor uses the shell shape, an ask on a read stays an ask, and a schema miss blocks the read. Where Cursor cannot ask (`beforeReadFile`, `preToolUse`), Seatbelt's `respond` turns the ask into a deny and explains why. Shell and MCP still ask. Empty stdout is the pass-through.
 
 Every other installed event is recording only: exit 0, no stdout. Do not call `respond` for those. `beforeSubmitPrompt` uses `continue`, not `permission`. `subagentStart` is a permission hook (invalid JSON blocks, and `ask` is treated as deny), so a recording hook prints nothing.
 
-Do not write `AgentEvent.raw` into the log. On `beforeReadFile` the file body is still on `raw` even though `input` is only the path. Log the path and the size. Every Agents Window event can carry `user_email` on `raw`; do not store it. Mask `input`, `output`, and `prompt` with `maskDeep` before hashing.
+Do not write `AgentEvent.raw` into the log. Store `hookEvent` from `raw.hook_event_name`, because many names map onto one kind. On `beforeReadFile` the file body is still on `raw` even though `input` is only the path. Log the path and the size. Every Agents Window event can carry `user_email` on `raw`; do not store it. Mask `input`, `output`, and `prompt` with `maskDeep` before hashing.
 
 ### Claude Code (35 events)
 
-Seatbelt installs `PreToolUse` only. Black Box proposes 32 installs and 3 skips. Each firing starts a Node process (on Windows, about 130–145 ms before our code runs), so a hook that fires on every message or every file change is skipped.
+Seatbelt installs `PreToolUse` only. Black Box installs 31 and skips 4. Each firing starts a Node process (on Windows, about 130–145 ms before our code runs), so a hook that fires on every message, every batch, or every file change is skipped. Recording-only rows are async. The four sync rows are marked below.
 
 | Event | Proposal | Why |
 |---|---|---|
-| `SessionStart` | install | Session boundary. The tamper check runs here. Once per session. |
+| `SessionStart` | install, sync | Session boundary. The tamper check runs here, and the warning has to reach the user at once. Once per session. |
 | `Setup` | install | Startup, same kind of record as the session boundary. Rare. |
 | `InstructionsLoaded` | install | Which instruction files were loaded. Truncate and mask. Once per session. |
 | `UserPromptSubmit` | install | The user prompt is the start of the incident story. Mask it. |
 | `UserPromptExpansion` | install | `@` file mentions do not fire `PreToolUse`. This is the expanded prompt. |
-| `PreToolUse` | install | Brakes and snapshots. Matcher `*`, so `Bash`, `PowerShell`, and `Monitor` are all visible. Replaces Seatbelt's entry. |
-| `PreSkillShellCommand` | install | A shell command injected while a skill loads does not fire `PreToolUse`, and this event can deny. Same exec-form command. |
+| `PreToolUse` | install, sync | Brakes and snapshots. Matcher `*`, so `Bash`, `PowerShell`, and `Monitor` are all visible. Replaces Seatbelt's entry. |
+| `PreSkillShellCommand` | install, sync | A shell command injected while a skill loads does not fire `PreToolUse`, and this event can deny. Same exec-form command. |
 | `PermissionRequest` | install | Records that the user was asked, including asks that are not ours. |
 | `PostToolUse` | install | Tool result. Truncate and mask. |
 | `PostToolUseFailure` | install | A failed tool call belongs in the report. |
-| `PostToolBatch` | install | A batch would otherwise be a hole between `PreToolUse` and the next prompt. |
+| `PostToolBatch` | skip | It fires once per batch with every `tool_response`, which `PostToolUse` already records one by one. Logging both doubles the log and adds no fact. |
 | `PermissionDenied` | install | A denial, including Claude's own permission mode. |
 | `Notification` | install | The log has this kind. Print nothing, so the hook does not cause another notification. |
 | `SubagentStart` | install | Names the subagent. Pairs with `SubagentStop`. |
@@ -295,7 +295,7 @@ Seatbelt installs `PreToolUse` only. Black Box proposes 32 installs and 3 skips.
 | `PostModelSwitch` | install | Same. |
 | `Elicitation` | install | The agent asked the user through MCP elicitation. |
 | `ElicitationResult` | install | What came back. Mask it. |
-| `SessionEnd` | install | Session boundary and reason. |
+| `SessionEnd` | install, sync | Session boundary and reason. An async hook can be killed at teardown, and this event would be lost. |
 | `MessageDisplay` | skip | Fires when text is shown. A process per message would dominate the wait, and the prompt plus the tool log already record the action. |
 | `TeammateIdle` | skip | Agent-teams idle ping. It can repeat, and it is not needed to explain a single-user session. |
 | `FileChanged` | skip | It runs after a watched file has already changed, so it cannot snapshot first, and it can fire for many files at once. `PostToolUse` and the trash cover agent writes. |
@@ -304,7 +304,7 @@ Tool events use a matcher group (`matcher` `*` plus a `hooks` array). Session an
 
 ### Agents Window (21 events)
 
-Seatbelt installs four: `beforeShellExecution`, `beforeMCPExecution`, `beforeReadFile`, and `preToolUse` with matcher `^(Write|Delete)$`. Black Box keeps those four and proposes 14 more. Three stay uninstalled.
+Seatbelt installs four: `beforeShellExecution`, `beforeMCPExecution`, `beforeReadFile`, and `preToolUse` with matcher `^(Write|Delete)$`. Black Box keeps those four and installs 14 more (18 total). Three stay uninstalled. `afterShellExecution` and `afterMCPExecution` are installed beside `postToolUse` for now; the Phase 5 manual test drops one if both carry the same facts. Agents Window docs do not mention async hooks. In Phase 5, check again and use async for recording-only events if it exists.
 
 | Event | Proposal | Why |
 |---|---|---|

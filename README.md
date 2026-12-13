@@ -37,7 +37,7 @@ No code yet: Cursor builds it from the prompts.
 - **Week 4:** launch a few days after Seatbelt: Show HN, AI-coding communities, a write-up of real agent-deletion incidents.
 
 ## Decisions already made
-- **Node.js + TypeScript CLI, one runtime dependency — our own `@peritumai/seatbelt`** — bundled to one file (hooks run on every tool call, so startup must be fast: target < 80 ms per hook call).
+- **Node.js + TypeScript CLI, one runtime dependency — our own `@peritumai/seatbelt`** — bundled to one file. Hook body: median under 80 ms on a 10,000-event log. Report the spawned-process median and p95 beside it; that process is mostly Node starting, and it is not promised under 80 ms. The hook returns inside 1 s.
 - **Per-project storage** in `.blackbox/` (log, trash, config), git-ignored. Nothing leaves the machine.
 - **Deny only what's catastrophic, trash the rest:** inside-project deletes and overwrites are allowed but snapshotted first; dangerous-but-sometimes-needed commands **ask**; catastrophic ones are **denied**.
 - **Honest limits:** brakes catch common mistakes, not a determined attacker; the hash chain shows edits/deletions in the log, but someone who controls the machine can rewrite the whole chain (anchoring the head hash helps; signed timestamps are Pro).

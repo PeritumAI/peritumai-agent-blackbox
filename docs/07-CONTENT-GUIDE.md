@@ -20,5 +20,5 @@ Developer to developer: short, concrete, a little dry. No fear marketing. Show, 
 - **README tagline:** "A flight recorder and seatbelt for AI coding agents."
 
 ## Agent messages
-- Deny/ask messages are Seatbelt's ("Seatbelt rule {ID}:"). Snapshot messages start with "Black Box saved …"; say what was stopped; give the alternative ("Ask the user to run it themselves", "Delete inside the project instead", "Push to a branch and open a pull request").
+- Deny/ask messages are Seatbelt's ("Seatbelt rule {ID}:"). Black Box does not add an agent message after a snapshot. The snapshot line in `blackbox log` and the report starts with "Black Box saved …" and includes the restore id. Deny/ask text says what was stopped and the alternative ("Ask the user to run it themselves", "Delete inside the project instead", "Push to a branch and open a pull request").
 - Never include secrets or full file contents.

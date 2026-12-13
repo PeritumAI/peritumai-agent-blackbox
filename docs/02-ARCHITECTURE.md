@@ -6,23 +6,25 @@ flowchart LR
   A[Agent fires hook] -->|JSON on stdin| B[blackbox hook claude|cursor]
   B --> N[Normalise → BlackBoxEvent]
   N --> R{Pre-action event?}
-  R -->|yes| E[seatbelt.decide: parse command / path → decision]
-  E -->|snapshot| T[Copy targets to trash]
-  T --> D[Decision: allow / ask / deny]
+  R -->|yes| E[seatbelt.decide with blackBox true]
+  E -->|snapshotTargets| T[Copy targets to trash]
+  T --> D[Respond allow / ask / deny / none]
   E --> D
-  R -->|no| D0[No decision]
+  R -->|no| D0[Record only]
   D --> M[Mask secrets]
   D0 --> M
-  M --> L[Lock → append to hash chain → unlock]
-  L --> O[Write agent-specific response on stdout, exit code]
+  M --> L[Lock → append in arrival order → unlock]
+  L --> O[Deny or ask JSON, or empty stdout]
 ```
-- Target < 80 ms median per call. Read config once per call (small JSON); no scanning of the whole log (chain head is kept in `.blackbox/log/HEAD`).
-- If the lock can't be taken within 2 s → write the event to `.blackbox/pending/<ts>-<pid>.json` and continue; the next successful call drains `pending/` into the chain first (sorted by ts).
+- Hook body: median under 80 ms on a 10,000-event log (in process: `decide`, `maskDeep`, the lock, the append, a small snapshot). Report the spawned-process median and p95 beside it. Do not promise that process is under 80 ms. The hook returns inside 1 s. Do not retry a compile cache. On Claude Code, recording-only hooks are `"async": true`, so the agent waits only on `PreToolUse`, `PreSkillShellCommand`, `SessionStart` and `SessionEnd`.
+- `seq` is arrival order. Do not sort the chain by `ts`. `ts` is when the hook process started. `log` and the report follow `seq`.
+- Read config once per call (small JSON); no scanning of the whole log (chain head is kept in `.blackbox/log/HEAD`).
+- If the lock can't be taken within 2 s → write the event to `.blackbox/pending/<ts>-<pid>.json`, print nothing, exit 0. The next successful call drains `pending/` first (that queue only, sorted by ts).
 
 ## 2. Files on disk (per project)
 ```
 .blackbox/
-  config.json            rules overrides, retention, masking options, installedHooks fingerprint
+  config.json            trash, lock, truncation, installedHooks fingerprint
   log/
     2027-04-03.jsonl     one event per line, hash-chained across files
     HEAD                 {"seq": 1234, "hash": "…", "file": "2027-04-03.jsonl"}
@@ -35,7 +37,8 @@ flowchart LR
   reports/               generated HTML reports
 ```
 - `.blackbox/` added to `.gitignore` by `init`. Permissions 0700/0600 where supported.
-- Brake rules: Seatbelt's `loadRules` (its defaults → user → project `.seatbelt/config.json`). Black Box settings: `content/blackbox-defaults.json` → `~/.config/peritumai-blackbox/config.json` (user) → `.blackbox/config.json` (project). Project can add rules and loosen `ask` → `allow` for a rule id; loosening a `deny` requires `"override": "deny-to-ask"` with a reason (logged).
+- Brake rules: Seatbelt's `loadRules` (its defaults → user → project `.seatbelt/config.json`). Overrides live there, not in `.blackbox/config.json`. A project may loosen `ask` → `allow` for a rule id; loosening a `deny` requires `"override": "deny-to-ask"` with a reason (logged). `RuleSet.loosened` lists those changes.
+- Black Box settings: `content/blackbox-defaults.json` → user config (`%APPDATA%/peritumai-blackbox/config.json` on Windows, `~/.config/peritumai-blackbox/config.json` elsewhere) → `.blackbox/config.json` (trash, lock, truncation).
 
 ## 3. Data model
 ```ts
@@ -50,7 +53,9 @@ interface BlackBoxEvent {
   ts: string;                  // ISO with ms, UTC
   agent: Agent; sessionId: string; cwd: string;
   kind: Kind;
-  tool?: string;               // Bash, Write, Edit, MultiEdit, Read, WebFetch, mcp__x__y, shell, file_edit…
+  hookEvent?: string;         // agent's own event name (raw.hook_event_name); many names share one kind
+  tool?: string;               // Bash, PowerShell, Monitor, Write, Edit, Read, WebFetch, mcp__x__y, shell, file_edit…
+                               // MultiEdit is not in the current Claude reference. An older client may still send it; Seatbelt treats it as an edit.
   input?: unknown;             // masked + truncated (strings > 4,000 chars cut with a marker)
   output?: { ok: boolean; summary?: string };   // post_tool: masked + truncated (2,000 chars)
   decision?: Decision; ruleId?: string; reason?: string;
@@ -65,7 +70,7 @@ interface BlackBoxEvent {
 ## 4. CLI commands
 | Command | Does |
 |---|---|
-| `blackbox init [--claude] [--cursor] [--user] [--yes]` | Install hooks (project scope by default; `--user` = global agent config), create `.blackbox/`, update `.gitignore`, record a fingerprint (sha256) of the hook config. Shows a diff and asks unless `--yes`. |
+| `blackbox init [--claude] [--cursor] [--user] [--yes] [--strict]` | Install hooks (project scope by default; `--user` = global agent config), create `.blackbox/`, update `.gitignore`, record a fingerprint (sha256) of the hook config. Shows a diff and asks unless `--yes`. `--strict`: Claude `"onFailure": "block"` on sync entries only; Cursor `"failClosed": true`. Default omits both. |
 | `blackbox hook <agent> [event]` | Called by the agent. Reads stdin, runs the pipeline. Never interactive. |
 | `blackbox log [--session id] [--since 2h] [--only blocked,asked] [--json]` | Timeline in terminal. |
 | `blackbox verify [--quiet]` | Verify the whole chain; exit 1 on failure. |

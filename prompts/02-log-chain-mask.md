@@ -3,7 +3,7 @@
 Read `docs/02-ARCHITECTURE.md` §2–§3 and `docs/05-LOG-AND-TRASH.md` §1–§4.
 
 ## Do
-1. `src/core/events.ts`: `BlackBoxEvent` type, `canonicalJson`, `truncateDeep(input, maxChars)`.
+1. `src/core/events.ts`: `BlackBoxEvent` type (include `hookEvent`, the agent's own event name), `canonicalJson`, `truncateDeep(input, maxChars)`. `seq` is arrival order. Do not sort the chain by `ts`. Store normalised fields, not `raw`.
 2. `src/core/chain.ts`: `appendEvents(events, store)` (assign seq/prevHash/hash, daily UTC files, HEAD atomic write, fsync), `verifyChain(dir) → result`, `readEvents({ since, sessionId, kinds })` streaming line by line.
 3. `src/core/lock.ts`: `withLock(fn, { waitMs, staleMs })`; on timeout → write to `pending/`; `drainPending()` inside the next lock.
 4. Masking: call Seatbelt's `maskDeep` before hashing and writing (no own mask code). Grep test: no sample secret in any written file.
@@ -15,5 +15,5 @@ Read `docs/02-ARCHITECTURE.md` §2–§3 and `docs/05-LOG-AND-TRASH.md` §1–§
 - [ ] Editing any field of a middle event → `verify` names that seq; deleting a line → "missing"; swapping lines → "reordered".
 - [ ] 20 parallel appends → seq 1..20 continuous, no interleaved bytes.
 - [ ] No Protect sample secret appears in any written file (grep test).
-- [ ] Performance: appending to a 10,000-event log < 80 ms median (report the number).
+- [ ] Performance: appending to a 10,000-event log < 80 ms median in process (report the number). Also report the spawned-process median and p95. Do not promise that process is under 80 ms.
 - [ ] lint/test/build pass; committed.

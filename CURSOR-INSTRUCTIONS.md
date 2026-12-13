@@ -62,7 +62,7 @@ A **Node.js + TypeScript CLI** (`@peritumai/blackbox`) that plugs into AI coding
 
 ## 5. Non-negotiables
 1. **Never break the agent's session.** Internal error → record a `blackbox_error` event if possible → exit 0 with no decision (fail-open). Exception: Seatbelt `failClosed` rules → deny. Every fail-open path is listed in `docs/FAIL-OPEN.md`.
-2. **Fast:** < 80 ms median per hook call (with a 10,000-event log); lock wait max 2 s → write to `pending/` and continue.
+2. **Fast:** hook body median under 80 ms on a 10,000-event log. Report the spawned-process median and p95 beside it; do not promise that process is under 80 ms. The hook returns inside 1 s. Lock wait max 2 s → write to `pending/` and continue (empty stdout, exit 0). Do not retry a compile cache. On Claude Code, recording-only hooks are `"async": true`, so the agent waits only for `PreToolUse`, `PreSkillShellCommand`, `SessionStart` and `SessionEnd`.
 3. **Mask before hash and write** (Seatbelt's `maskDeep`). Trash file contents are **not** masked (they must restore exactly). They are local-only, permission-restricted, and never shown in reports (paths only).
 4. **No network, no telemetry.**
 5. **Touch only** `.blackbox/` and the agent config files `init`/`uninstall` manage, after a diff + `y` (or `--yes`). Never remove a user's own hooks.
@@ -117,9 +117,9 @@ tests/
 
 ### Phase 3 — Trash, Claude Code integration via Seatbelt, init/uninstall/status (prompt 03)
 **Tasks:** prompt 03, plus:
-1. `bridge.ts`: `seatbelt.agents.claude.parse(stdin)` → `AgentEvent` → `BlackBoxEvent`. For pre-tool events: `seatbelt.decide(...)` → if `snapshotTargets` → `trash.snapshot(targets)` (on failure apply the rule's `onSnapshotFail`) → record `snapshot` + `decision` events → respond with `seatbelt.agents.claude.respond(decision)`. Snapshot-only results add the agent-visible message "Black Box saved {target} to the 7-day trash (restore: blackbox trash restore {id})." only if the agent's response format allows a non-blocking message; otherwise stay silent.
+1. `bridge.ts`: `seatbelt.agents.claude.parse(stdin, env)` → `AgentEvent` → `BlackBoxEvent`. For pre-tool events: `seatbelt.decide` with `blackBox: true` → if `snapshotTargets` → `trash.snapshot(targets)` (on failure apply the rule's `onSnapshotFail`) → record `snapshot` + `decision` events → `seatbelt.agents.claude.respond(decision, event)`. `allow` and `none` print nothing. The restore id is only in the log, `blackbox log` and the report.
 2. Trash kinds `file`, `dir-manifest`, `git-patch` per `docs/05-LOG-AND-TRASH.md` §5; blobs deduplicated by sha256; symlinks snapshot the link itself and never follow it outside the project; limits from config; opportunistic purge at most hourly (timestamp file).
-3. `init --claude`: all Claude Code events per the verified hook doc; replace Seatbelt entries if present (say so); diff + confirm; `.blackbox/` + `.gitignore`; fingerprint in `.blackbox/config.json`.
+3. `init --claude`: all Claude Code events per the verified hook doc; replace Seatbelt entries if present (say so); diff + confirm; `.blackbox/` + `.gitignore`; fingerprint in `.blackbox/config.json`. Recording-only Claude hooks get `"async": true`. Sync: `PreToolUse`, `PreSkillShellCommand`, `SessionStart`, `SessionEnd`. `--strict` sets `"onFailure": "block"` on those sync entries only, and `"failClosed": true` on Cursor. Timeout 10. The default omits both flags.
 4. Tamper check on `session_start` and every 50th event → `tamper_warning` + the exact user message.
 5. `status`, `trash list|show|restore [--to] [--force]|purge [--older 7d]`, `uninstall [--purge]` (second confirmation for `--purge`).
 **Tests:** prompt 03's integration list + restore refuses to overwrite without `--force` + Unicode filenames + paths with spaces + Windows backslashes + a 60 MB file skipped with `skipped: too-large`.
@@ -151,7 +151,7 @@ tests/
 | Integration | spawn `node dist/cli.js hook claude|cursor` with fixtures for every event type in temp git repos; assert stdout, exit code, log lines, trash index |
 | Concurrency | 20 parallel child processes appending |
 | Report | snapshot of a fixture session + XSS cases + size |
-| Performance | `scripts/bench.mjs` on a 10,000-event log (median < 80 ms) |
+| Performance | `scripts/bench.mjs` on a 10,000-event log (hook-body median < 80 ms; also report spawned-process median and p95) |
 | Manual | throwaway repo with real Claude Code and Cursor (§9) |
 
 ## 9. Manual QA script (owner → `docs/QA-SCRIPT.md`)

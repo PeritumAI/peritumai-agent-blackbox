@@ -4,11 +4,11 @@ globs: src/**/*.ts, tests/**/*.ts
 alwaysApply: false
 ---
 
-- Brakes are tested in Seatbelt. Here: an integration test per decision type (deny, ask, snapshot, none) proving Black Box records Seatbelt's decision and snapshots `snapshotTargets`.
+- Brakes are tested in Seatbelt. Here: an integration test per decision (`deny`, `ask`, `allow`, `none`) proving Black Box records that decision and snapshots `snapshotTargets`. There is no decision value `snapshot`.
 - `chain.ts`: append/verify; edit one entry → verify reports that seq; delete a line → reports the gap; reorder → detected; cross-day file boundary keeps the chain.
 - `lock.ts`: 20 parallel hook processes append → no lost or interleaved lines; stale lock (> 10 s) is broken.
 - Masking (Seatbelt's `maskDeep`): a grep test proves no sample secret reaches any file in `.blackbox/log/`.
 - `trash.ts`: snapshot, dedupe by content hash, restore to original path (refuse to overwrite unless `--force`), purge after 7 days (inject clock), size cap.
 - Agents: fixture stdin JSON for every Claude Code event and Cursor event in `docs/03-AGENT-HOOKS.md` → expected stdout/exit code.
-- Performance test: hook call on a 10,000-event log < 80 ms median on the dev machine (report the number).
+- Performance test: hook body on a 10,000-event log < 80 ms median (in process). Also report the spawned-process median and p95. Do not promise the process is under 80 ms.
 - Report: `escapeHtml` with `<script>`, quotes and `&`; snapshot test of the HTML for a fixture session.

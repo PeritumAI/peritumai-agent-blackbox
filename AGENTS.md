@@ -30,14 +30,14 @@ src/
   cli.ts            argument parsing (own small parser), command dispatch
   commands/         init, hook, log, verify, report, trash, rules, status, anchor, uninstall
   agents/           bridge.ts   (Seatbelt AgentEvent → BlackBoxEvent; uses seatbelt's agents.* for parsing and responses)
-  core/             events.ts, chain.ts, lock.ts, store.ts, trash.ts, config.ts, paths.ts
+  core/             events.ts, chain.ts, lock.ts, store.ts, trash.ts, config.ts, paths.ts, clock.ts
   report/           html.ts (self-contained HTML from events), styles.ts (tokens inlined)
   ui/               term.ts (colors, symbols; respects NO_COLOR and non-TTY)
 tests/
 ```
 
 ## Hard rules
-- A hook call must **never crash the agent's session**: on any internal error → log a `blackbox_error` event if possible, print nothing harmful, exit 0 with **allow** (fail-open) — except for rules marked `failClosed: true`, where we deny. Document every fail-open path.
+- A hook call must **never crash the agent's session**: on any internal error → log a `blackbox_error` event if possible, print nothing, exit 0 (fail-open, no decision) — except for rules marked `failClosed: true`, where we deny. Document every fail-open path. Printing `allow` would skip the user's own permission prompt.
 - Hook calls must finish in < 1 s worst case (lock wait max 2 s, then write to `pending/` and allow).
 - Never write secrets to disk unmasked. Masking happens before hashing and writing.
 - Never send anything over the network. No telemetry.

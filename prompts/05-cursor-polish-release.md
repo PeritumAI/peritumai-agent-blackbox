@@ -3,7 +3,7 @@
 Read `docs/03-AGENT-HOOKS.md` §2 (**verify against current Cursor hooks docs first**; update the doc with differences).
 
 ## Do
-1. Cursor via `seatbelt.agents.cursor` + `bridge.ts`: map `beforeShellExecution` → bash rules; `beforeMCPExecution` → mcp rules; `beforeReadFile` → read rules (don't log file content, only path + size); `afterFileEdit` → record + `reverse-edit` trash item; `beforeSubmitPrompt` → record prompt (masked); `stop` → record. Respond with `{ permission, userMessage, agentMessage }`; silent = `allow`. Fail-open wrapper.
+1. Cursor via `seatbelt.agents.cursor` + `bridge.ts`: `parse(stdin, env)`. `beforeShellExecution` and `beforeMCPExecution` decide (`ask` works). `beforeReadFile` decides and logs path + size only (no ask: `respond` turns it into a deny). `preToolUse` matcher `^(Write|Delete)$` snapshots before the tool. `afterFileEdit` stores `reverse-edit` only when that edit had no `preToolUse`. Also install `afterShellExecution` and `afterMCPExecution`; the manual test drops one if it repeats `postToolUse`. `beforeSubmitPrompt` records the prompt (masked) and prints nothing. `stop` records. `respond(decision, event)` uses `user_message` and `agent_message`. Do not print `"permission": "allow"`. Empty stdout is the pass-through. Fail-open: exit 0 and print nothing. Check Agents Window async again; use it for recording-only events if the docs have it.
 2. `blackbox init --cursor` / `uninstall` support for `.cursor/hooks.json` (merge, diff, fingerprint).
 3. `trash restore` for `reverse-edit` items (apply reverse edits; refuse if the file changed since, unless `--force`).
 4. Integration tests with Cursor fixture JSON for each event.

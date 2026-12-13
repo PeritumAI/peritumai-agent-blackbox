@@ -16,7 +16,7 @@ A flight recorder and seatbelt for AI coding agents: it records everything, stop
 ## What v1 does (free, open source, local)
 1. **`blackbox init`** — installs hooks for Claude Code (project `.claude/settings.json`) and, from prompt 05, Cursor (`.cursor/hooks.json`); creates `.blackbox/` with config; adds it to `.gitignore`; shows the diff before writing.
 2. **Recorder** — every session start, prompt, tool call (before + after), decision, stop: appended to a **hash-chained JSONL log** in `.blackbox/log/`. Secrets masked first (PeritumAI Protect patterns).
-3. **Brakes (from PeritumAI Agent Seatbelt)** — Seatbelt's engine decides `allow` / `ask` / `deny` / `snapshot` for shell commands, file writes, edits, reads and MCP calls (Seatbelt's `content/default-rules.json`; Black Box adds the snapshot step): `rm -rf` outside the project, `git push --force` to main, `terraform destroy`, prod deploys, `DROP DATABASE`, `curl | sh`, edits to the agent's own hook config, reading `.env` files…
+3. **Brakes (from PeritumAI Agent Seatbelt)** — Seatbelt's engine decides `allow` / `ask` / `deny` / `none` (there is no `snapshot` decision). Snapshots are `snapshotTargets`, and only when Black Box calls `decide` with `blackBox: true`. Rules live in Seatbelt's `content/default-rules.json`. Examples: `rm -rf` outside the project, `git push --force` to main, `terraform destroy`, prod deploys, `DROP DATABASE`, `curl | sh`, edits to the agent's own hook config. Reading `.env` asks on Claude (`SB-READ-SECRETS`). On Cursor `beforeReadFile` that hook cannot ask, so the same rule denies and the message says why.
 4. **7-day trash** — before an allowed delete, overwrite or destructive git command, the affected files (or a git patch) are copied to `.blackbox/trash/`; `blackbox trash restore <id>` puts them back.
 5. **`blackbox log`** — readable timeline in the terminal (filter by session, decision, tool).
 6. **`blackbox verify`** — checks the hash chain and reports the first broken or missing entry.
@@ -46,6 +46,6 @@ Price idea (guess): €8–15 per developer per month.
 300+ GitHub stars or 500+ npm installs, or teams asking for shared logs/central rules.
 
 ## Guardrails
-- Fail open on our own bugs (never break the user's session), except rules marked `failClosed`.
+- Fail open on our own bugs: exit 0 and print nothing (no decision), except rules marked `failClosed`, which deny. `init` omits Claude `onFailure` and Cursor `failClosed`. `init --strict` writes `"onFailure": "block"` on sync Claude hooks only, and `"failClosed": true` on Cursor hooks. Timeout is 10 either way.
 - Honest wording about limits (content guide).
 - Logs and trash never leave the machine; secrets masked before writing.
