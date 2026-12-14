@@ -12,6 +12,8 @@ Black Box records what an agent reports through its hooks, blocks common dangero
 - Claude Code 2.1.139 or later, for `blackbox init --claude`
 - Cursor with Agents Window hooks (`hooks.json` version 1), for `blackbox init --cursor`. The [hooks page](https://cursor.com/docs/hooks) does not name a minimum app version.
 
+**Cursor support is experimental.** It is tested with recorded Cursor hook events. It is not yet confirmed in a live Cursor session. Claude Code support is tested live.
+
 ## Install
 
 The package is not on npm yet. When it is:

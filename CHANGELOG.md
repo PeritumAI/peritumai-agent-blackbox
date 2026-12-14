@@ -13,7 +13,7 @@ First release candidate. Unpublished. The owner can change this version before p
 
 - Hash-chained local log, Seatbelt brakes, 7-day trash, and an HTML incident report.
 - Claude Code hooks via `blackbox init --claude`.
-- Cursor Agents Window hooks via `blackbox init --cursor`, including `reverse-edit` for an edit that had no `preToolUse`.
+- Cursor Agents Window hooks via `blackbox init --cursor` (experimental), including `reverse-edit` for an edit that had no `preToolUse`. Tested with recorded Cursor events, not yet in a live Cursor session.
 
 ### Fixed
 
