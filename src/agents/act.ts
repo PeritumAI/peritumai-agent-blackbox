@@ -24,6 +24,12 @@ function hookName(event: AgentEvent): string {
 }
 
 function savedLine(shot: Saved): string {
+  if (shot.failed && shot.skipped === 'time-budget') {
+    return `Black Box could not save ${shot.path} to the trash: over the time limit. Nothing was copied.`;
+  }
+  if (shot.failed && shot.skipped === 'too-large') {
+    return `Black Box could not save ${shot.path} to the trash: too large. Nothing was copied.`;
+  }
   if (shot.skipped) return `Black Box skipped ${shot.path}: ${shot.skipped}.`;
   return `Black Box saved ${shot.path} to the 7-day trash (${shot.id}).`;
 }
@@ -58,17 +64,23 @@ export function act(agent: string, event: AgentEvent, root: string, at: Date, he
   const snapshots: EventDraft[] = shots
     .filter((item) => item.id.length > 0 || item.skipped === 'time-budget')
     .map((item) => ({
-      v: 1,
+      v: 1 as const,
+      ...(draft.ts ? { ts: draft.ts } : {}),
       agent: draft.agent,
       sessionId: draft.sessionId,
       cwd: draft.cwd,
-      kind: 'snapshot',
+      kind: 'snapshot' as const,
       hookEvent: name,
       ...(draft.tool ? { tool: draft.tool } : {}),
       ...(decision.ruleIds[0] ? { ruleId: decision.ruleIds[0] } : {}),
       reason: savedLine(item),
       ...(item.id.length > 0 ? { snapshotIds: [item.id] } : {}),
-      input: { path: item.path, ...(item.sha256 ? { sha256: item.sha256 } : {}), ...(item.skipped ? { skipped: item.skipped } : {}) },
+      input: {
+        path: item.path,
+        ...(item.sha256 ? { sha256: item.sha256 } : {}),
+        ...(item.skipped ? { skipped: item.skipped } : {}),
+        ...(item.failed && item.skipped ? { failed: true } : {}),
+      },
     }));
   const response = agents.claude.respond(decision, event);
   return { drafts: [...snapshots, tool], stdout: response.stdout, exitCode: response.exitCode };

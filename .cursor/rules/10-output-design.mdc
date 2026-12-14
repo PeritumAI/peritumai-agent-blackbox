@@ -8,4 +8,4 @@ alwaysApply: false
 - Messages to the agent (deny/ask reasons) are short, factual and tell the agent what to do instead ("Ask the user to run this themselves").
 - HTML report: one self-contained file (inline CSS from `design/tokens.css` values, no external fonts/scripts, no JS required to read it; optional tiny inline JS only for filtering). Light by default, dark via `prefers-color-scheme`, print always light.
 - All event text in the report is HTML-escaped (`escapeHtml` util, unit-tested). Never inject raw command text.
-- Statuses always icon + word (Allowed / Asked / Blocked / Snapshot / Error / Recovered / Tamper warning), never color alone. Recovered uses the same neutral mark as Recorded.
+- Statuses always icon + word (Allowed / Asked / Blocked / Snapshot / Not saved / Error / Recovered / Tamper warning), never color alone. Recovered uses the same neutral mark as Recorded. Not saved uses the warn mark and the words `NOT SAVED`.

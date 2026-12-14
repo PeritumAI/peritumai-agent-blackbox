@@ -39,18 +39,30 @@ export function statusOf(event: BlackBoxEvent): StatusName {
   if (event.kind === 'blackbox_error') return 'error';
   if (event.decision === 'deny') return 'blocked';
   if (event.decision === 'ask') return 'asked';
+  if (event.kind === 'snapshot' && notSaved(event)) return 'not-saved';
   if (event.kind === 'snapshot') return 'snapshot';
   if (event.decision === 'allow') return 'allowed';
   return 'recorded';
 }
 
-function detailOf(event: BlackBoxEvent): string {
+function notSaved(event: BlackBoxEvent): boolean {
+  const input = record(event.input);
+  if (input?.skipped === 'time-budget') return true;
+  return input?.skipped === 'too-large' && input.failed === true;
+}
+
+/** Command, path, or prompt. A bare reason is shown as `{event} ({reason})`. */
+export function detailOf(event: BlackBoxEvent): string {
+  if (statusOf(event) === 'not-saved' && event.reason) return event.reason;
   const input = record(event.input);
   if (typeof input?.command === 'string') return input.command;
   if (typeof input?.file_path === 'string') return input.file_path;
   if (typeof input?.path === 'string') return input.path;
   if (event.prompt) return event.prompt;
-  if (event.reason) return event.reason;
+  if (event.reason) {
+    const name = event.hookEvent && event.hookEvent.length > 0 ? event.hookEvent : event.kind;
+    return `${name} (${event.reason})`;
+  }
   if (event.output?.summary) return event.output.summary;
   return event.hookEvent ?? event.kind;
 }

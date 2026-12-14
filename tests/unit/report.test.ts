@@ -2,6 +2,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
+import { detailOf, runLog, statusOf } from '../../src/commands/log.js';
 import { openCommand, runReport } from '../../src/commands/report.js';
 import { appendEvents } from '../../src/core/chain.js';
 import type { BlackBoxEvent, EventDraft } from '../../src/core/events.js';
@@ -148,6 +149,153 @@ describe('incident report', () => {
     });
     expect(Buffer.byteLength(html)).toBeLessThan(2 * 1024 * 1024);
     expect(html).toContain('first 400 of 5000');
+  });
+
+  it('shows a snapshot that was not taken as NOT SAVED and leaves it out of the counts', () => {
+    const events = [
+      bare({
+        kind: 'snapshot',
+        tool: 'Bash',
+        reason: 'Black Box could not save C:/proj/src/big to the trash: over the time limit. Nothing was copied.',
+        input: { path: 'C:/proj/src/big', skipped: 'time-budget', failed: true },
+      }),
+      bare({
+        seq: 2,
+        kind: 'snapshot',
+        tool: 'Bash',
+        snapshotIds: ['t_huge'],
+        reason: 'Black Box could not save C:/proj/src/huge to the trash: too large. Nothing was copied.',
+        input: { path: 'C:/proj/src/huge', skipped: 'too-large', failed: true },
+      }),
+      bare({
+        seq: 3,
+        kind: 'snapshot',
+        tool: 'Bash',
+        snapshotIds: ['t_ok'],
+        reason: 'Black Box saved notes.txt to the 7-day trash (t_ok).',
+        input: { path: 'notes.txt' },
+      }),
+    ];
+    const html = renderReport(events, {
+      project: 'C:/proj',
+      verifyResult: { ok: true, seq: 3, hash: 'ab'.repeat(32), warnings: [] },
+      trashIndex: [],
+      generatedAt: new Date('2026-12-14T14:20:00.000Z'),
+      version: '0.0.0',
+    });
+    expect(statusOf(events[0]!)).toBe('not-saved');
+    expect(statusOf(events[1]!)).toBe('not-saved');
+    expect(statusOf(events[2]!)).toBe('snapshot');
+    expect(html).toContain('NOT SAVED');
+    expect(html).toContain('data-status="not-saved"');
+    expect(html).toContain('data-filter="not-saved"');
+    expect(html).toContain('Needs attention');
+    expect(html).toContain('over the time limit. Nothing was copied.');
+    expect(html).toContain('too large. Nothing was copied.');
+    expect(html).toContain('<b>1</b><span>snapshots</span>');
+    const files = html.slice(html.indexOf('<h2>Files changed</h2>'), html.indexOf('<h2>Method and limits</h2>'));
+    expect(files).toContain('notes.txt');
+    expect(files).toContain('copy in trash');
+    expect(files).not.toContain('src/big');
+    expect(files).not.toContain('src/huge');
+    expect(html).toContain('<b>1</b><span>files changed</span>');
+  });
+
+  it('lists a saved copy once and skips a blocked write and an asked delete', () => {
+    const events = [
+      bare({
+        kind: 'pre_tool',
+        tool: 'Write',
+        decision: 'deny',
+        input: { file_path: '.claude/settings.json' },
+      }),
+      bare({
+        seq: 2,
+        kind: 'pre_tool',
+        tool: 'Bash',
+        decision: 'ask',
+        input: { command: 'rm -rf docs', path: 'docs' },
+      }),
+      bare({
+        seq: 3,
+        kind: 'snapshot',
+        tool: 'Bash',
+        snapshotIds: ['t_notes'],
+        input: { path: 'notes.txt' },
+      }),
+      bare({
+        seq: 4,
+        kind: 'pre_tool',
+        tool: 'Bash',
+        decision: 'allow',
+        snapshotIds: ['t_notes'],
+        input: { command: 'rm notes.txt' },
+      }),
+      bare({ seq: 5, kind: 'post_tool', tool: 'Write', input: { file_path: 'README.md' } }),
+      bare({ seq: 6, kind: 'post_tool', tool: 'Edit', input: { file_path: 'README.md' } }),
+      bare({ seq: 7, kind: 'post_tool', tool: 'MultiEdit', input: { file_path: 'src/app.ts' } }),
+      bare({ seq: 8, kind: 'post_tool', tool: 'Write', decision: 'deny', input: { file_path: 'secret.txt' } }),
+    ];
+    const html = renderReport(events, {
+      project: 'C:/proj',
+      verifyResult: { ok: true, seq: 8, hash: 'ab'.repeat(32), warnings: [] },
+      trashIndex: [{
+        id: 't_notes',
+        ts: '2026-12-14T14:02:11.000Z',
+        kind: 'file',
+        originalPath: 'notes.txt',
+        size: 4,
+        sessionId: 's',
+      }],
+      generatedAt: new Date('2026-12-14T14:20:00.000Z'),
+      version: '0.0.0',
+    });
+    const files = html.slice(html.indexOf('<h2>Files changed</h2>'), html.indexOf('<h2>Method and limits</h2>'));
+    expect(files).not.toContain('settings.json');
+    expect(files).not.toContain('docs');
+    expect(files).not.toContain('secret.txt');
+    expect(files.match(/notes\.txt/g)).toHaveLength(1);
+    expect(files).toContain('copy in trash');
+    expect(files).toContain('blackbox trash restore t_notes');
+    expect(files).toContain('README.md');
+    expect(files).toContain('written 1');
+    expect(files).toContain('edited 1');
+    expect(files).toContain('src/app.ts');
+    expect(html).toContain('<b>3</b><span>files changed</span>');
+  });
+
+  it('prefixes a detail that is only a reason', () => {
+    expect(detailOf(bare({ kind: 'session_end', hookEvent: 'SessionEnd', reason: 'other' }))).toBe('SessionEnd (other)');
+    expect(detailOf(bare({ kind: 'blackbox_error', reason: 'stale lock broken' }))).toBe('blackbox_error (stale lock broken)');
+    expect(detailOf(bare({
+      kind: 'pre_tool',
+      tool: 'Bash',
+      decision: 'deny',
+      reason: 'outside',
+      input: { command: 'rm -rf ../x' },
+    }))).toBe('rm -rf ../x');
+    expect(detailOf(bare({
+      kind: 'snapshot',
+      reason: 'Black Box saved notes.txt to the 7-day trash (t_ok).',
+      input: { path: 'notes.txt' },
+      snapshotIds: ['t_ok'],
+    }))).toBe('notes.txt');
+    const root = project();
+    appendEvents([
+      draft(root, { kind: 'session_end', hookEvent: 'SessionEnd', reason: 'other' }),
+    ], { root });
+    let stdout = '';
+    const io: Io = {
+      stdout: { write(chunk: string) { stdout += chunk; } },
+      stderr: { write() { /* unused */ } },
+      env: { NO_COLOR: '1' },
+      cwd: root,
+      isTTY: false,
+      columns: 80,
+    };
+    expect(runLog({ ok: true, command: ['log'], flags: {}, positionals: [] }, io)).toBe(0);
+    expect(stdout).toContain('SessionEnd (other)');
+    expect(stdout).not.toMatch(/\tother(\t|$)/);
   });
 
   it('writes the latest session under .blackbox/reports and does not shell-join the open path', () => {

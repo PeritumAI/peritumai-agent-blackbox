@@ -55,7 +55,7 @@ pre{white-space:pre-wrap;margin:6px 0 0}
 .chip{display:inline-flex;align-items:center;gap:4px;font:600 12px/16px var(--font-sans);padding:3px 8px;border-radius:999px;white-space:nowrap;print-color-adjust:exact;-webkit-print-color-adjust:exact}
 .recorded,.recovered,.allowed{color:var(--neutral-fg);background:var(--neutral-bg)}
 .snapshot{color:var(--accent);background:color-mix(in srgb,var(--accent) 12%,transparent)}
-.asked{color:var(--warn-fg);background:var(--warn-bg)}
+.asked,.not-saved{color:var(--warn-fg);background:var(--warn-bg)}
 .blocked,.error{color:var(--bad-fg);background:var(--bad-bg)}
 .tamper{color:var(--bad-fg);background:var(--bad-bg);border:2px solid var(--bad-fg);font-weight:700}
 .scroll{overflow-x:auto}

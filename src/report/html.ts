@@ -1,10 +1,11 @@
 import type { BlackBoxEvent } from '../core/events.js';
 import type { TrashItem } from '../core/trash-store.js';
 import type { ChainResult } from '../core/verify.js';
-import { statusOf } from '../commands/log.js';
+import { detailOf, statusOf } from '../commands/log.js';
 import type { StatusName } from '../ui/term.js';
 import { METHOD, reportFooter } from './copy.js';
 import { escapeHtml } from './escape.js';
+import { changedFiles } from './files.js';
 import { SHIELD_SVG } from './logo.js';
 import { reportCss } from './styles.js';
 
@@ -15,6 +16,7 @@ const CHIP: Record<StatusName, { mark: string; label: string }> = {
   recorded: { mark: '·', label: 'Recorded' },
   allowed: { mark: '●', label: 'Allowed' },
   snapshot: { mark: '◆', label: 'Snapshot' },
+  'not-saved': { mark: '◐', label: 'NOT SAVED' },
   asked: { mark: '◐', label: 'Asked' },
   blocked: { mark: '■', label: 'Blocked' },
   error: { mark: '!', label: 'Error' },
@@ -45,11 +47,6 @@ function esc(value: unknown): string {
   return escapeHtml(value === undefined || value === null ? '' : String(value));
 }
 
-function record(value: unknown): Record<string, unknown> | undefined {
-  if (typeof value === 'object' && value !== null && !Array.isArray(value)) return value as Record<string, unknown>;
-  return undefined;
-}
-
 function pad(n: number): string {
   return String(n).padStart(2, '0');
 }
@@ -63,17 +60,6 @@ function clock(iso: string): string {
 function longUtc(date: Date): string {
   if (Number.isNaN(date.getTime())) return '';
   return `${date.getUTCDate()} ${MONTHS[date.getUTCMonth()]} ${date.getUTCFullYear()} ${pad(date.getUTCHours())}:${pad(date.getUTCMinutes())}:${pad(date.getUTCSeconds())}`;
-}
-
-function detail(event: BlackBoxEvent): string {
-  const input = record(event.input);
-  if (typeof input?.command === 'string') return input.command;
-  if (typeof input?.file_path === 'string') return input.file_path;
-  if (typeof input?.path === 'string') return input.path;
-  if (event.prompt) return event.prompt;
-  if (event.reason) return event.reason;
-  if (event.output?.summary) return event.output.summary;
-  return event.hookEvent ?? event.kind;
 }
 
 function chip(event: BlackBoxEvent): string {
@@ -98,10 +84,15 @@ function trashCell(event: BlackBoxEvent): string {
 function attention(events: BlackBoxEvent[]): string {
   const rows = events.filter((event) => {
     const status = statusOf(event);
-    return status === 'blocked' || status === 'asked' || status === 'tamper';
+    return status === 'blocked' || status === 'asked' || status === 'tamper' || status === 'not-saved';
   });
   if (rows.length === 0) return '';
-  const items = rows.map((event) => `<div class="it">${chip(event)} ${esc(clock(event.ts))} · ${esc(event.tool ?? '—')} · <code>${esc(detail(event))}</code>${event.ruleId ? ` · ${esc(event.ruleId)}` : ''}${event.reason ? ` — ${esc(event.reason)}` : ''}</div>`);
+  const items = rows.map((event) => {
+    const text = detailOf(event);
+    const extra = event.reason && event.reason !== text ? ` — ${esc(event.reason)}` : '';
+    const rule = event.ruleId ? ` · ${esc(event.ruleId)}` : '';
+    return `<div class="it">${chip(event)} ${esc(clock(event.ts))} · ${esc(event.tool ?? '—')} · <code>${esc(text)}</code>${rule}${extra}</div>`;
+  });
   return `<div class="sec"><h2>Needs attention</h2><div class="att">${items.join('')}</div></div>`;
 }
 
@@ -110,54 +101,32 @@ function timeline(events: BlackBoxEvent[]): string {
   const rows = shown.map((event) => {
     const status = event.kind === 'prompt' ? 'recorded' : statusOf(event);
     const prompt = event.kind === 'prompt' ? ' class="prompt"' : '';
-    return `<tr${prompt} data-status="${status}"><td>${esc(clock(event.ts))}</td><td>${chip(event)}</td><td>${esc(event.tool ?? '—')}</td>${cell(detail(event))}<td>${esc(event.ruleId ?? '')}</td>${trashCell(event)}</tr>`;
+    return `<tr${prompt} data-status="${status}"><td>${esc(clock(event.ts))}</td><td>${chip(event)}</td><td>${esc(event.tool ?? '—')}</td>${cell(detailOf(event))}<td>${esc(event.ruleId ?? '')}</td>${trashCell(event)}</tr>`;
   });
   const omitted = events.length - shown.length;
   const note = omitted > 0
     ? `<p class="note">Timeline shows the first ${PAGE} of ${events.length} events, in arrival order. ${omitted} later events are in the log; run blackbox log for the full timeline.</p>`
     : '';
-  const buttons = ['all', 'blocked', 'asked', 'snapshot', 'recorded', 'tamper', 'error', 'recovered']
+  const buttons = ['all', 'blocked', 'asked', 'snapshot', 'not-saved', 'recorded', 'tamper', 'error', 'recovered']
     .map((name) => `<button type="button" data-filter="${name}">${esc(name)}</button>`)
     .join('');
   return `<div class="sec"><h2>Timeline</h2><div class="filters">${buttons}</div>${note}<div class="scroll"><table><thead><tr><th>Time</th><th>Status</th><th>Tool</th><th>Detail</th><th>Rule</th><th>Trash</th></tr></thead><tbody>${rows.join('')}</tbody></table></div></div>`;
 }
 
-interface FileRow {
-  path: string;
-  written: number;
-  edited: number;
-  deleted: number;
-  ids: string[];
-}
-
 function filesChanged(events: BlackBoxEvent[], trash: TrashItem[]): string {
-  const byId = new Map(trash.map((item) => [item.id, item.originalPath]));
-  const rows = new Map<string, FileRow>();
-  for (const event of events) {
-    const input = record(event.input);
-    const id = event.snapshotIds?.[0];
-    const path = (typeof input?.path === 'string' && input.path)
-      || (typeof input?.file_path === 'string' && input.file_path)
-      || (id ? byId.get(id) : undefined)
-      || '';
-    if (!path) continue;
-    const row = rows.get(path) ?? { path, written: 0, edited: 0, deleted: 0, ids: [] };
-    const tool = (event.tool ?? '').toLowerCase();
-    if (tool === 'write') row.written += 1;
-    else if (tool.includes('edit')) row.edited += 1;
-    else if (event.kind === 'snapshot' || tool === 'bash') row.deleted += 1;
-    for (const snap of event.snapshotIds ?? []) if (!row.ids.includes(snap)) row.ids.push(snap);
-    rows.set(path, row);
+  const rows = changedFiles(events, trash);
+  if (rows.length === 0) {
+    return '<div class="sec"><h2>Files changed</h2><p class="note">No files were saved to the trash, written, or edited in this range.</p></div>';
   }
-  if (rows.size === 0) return '<div class="sec"><h2>Files changed</h2><p class="note">No snapshotted paths in this range.</p></div>';
-  const items = [...rows.values()].map((row) => {
+  const items = rows.map((row) => {
     const counts = [
       row.written ? `written ${row.written}` : '',
       row.edited ? `edited ${row.edited}` : '',
-      row.deleted ? `deleted ${row.deleted}` : '',
+      row.ids.length > 0 ? 'copy in trash' : '',
     ].filter((part) => part.length > 0);
     const restores = row.ids.map((id) => `blackbox trash restore ${id}`);
-    return `<li><span class="mono">${esc(row.path)}</span> — ${esc(counts.join(', ') || 'changed')}${restores.length ? `<br><span class="mono">${esc(restores.join(' · '))}</span>` : ''}</li>`;
+    const command = restores.length > 0 ? `<br><span class="mono">${esc(restores.join(' · '))}</span>` : '';
+    return `<li><span class="mono">${esc(row.path)}</span> — ${esc(counts.join(', '))}${command}</li>`;
   });
   return `<div class="sec"><h2>Files changed</h2><ul>${items.join('')}</ul></div>`;
 }
@@ -178,15 +147,7 @@ function tiles(events: BlackBoxEvent[], verify: ChainResult, fileCount: number):
 }
 
 function fileCount(events: BlackBoxEvent[], trash: TrashItem[]): number {
-  const byId = new Map(trash.map((item) => [item.id, item.originalPath]));
-  const paths = new Set<string>();
-  for (const event of events) {
-    const input = record(event.input);
-    const id = event.snapshotIds?.[0];
-    const path = (typeof input?.path === 'string' && input.path) || (typeof input?.file_path === 'string' && input.file_path) || (id ? byId.get(id) : undefined);
-    if (path) paths.add(path);
-  }
-  return paths.size;
+  return changedFiles(events, trash).length;
 }
 
 /** Self-contained HTML. Dynamic values are escaped. Readable with JavaScript disabled. */
