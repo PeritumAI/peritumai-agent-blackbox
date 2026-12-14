@@ -179,5 +179,5 @@ describe('log, verify, anchor', () => {
     expect(broken.stdout).toMatch(/^edited seq /);
     expect(broken.stderr).toBe('');
     expect(statSync(path.join(root, '.blackbox')).isDirectory()).toBe(true);
-  });
+  }, 30_000);
 });

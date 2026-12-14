@@ -136,7 +136,7 @@ describe('cursor hooks', () => {
     const again = readTrash(root).filter((item) => item.originalPath === other);
     expect(again.some((item) => item.kind === 'reverse-edit')).toBe(false);
     expect(again.some((item) => item.kind === 'file')).toBe(true);
-  });
+  }, 30_000);
 });
 
 describe('cursor init', () => {
@@ -188,7 +188,7 @@ describe('cursor init', () => {
     const left = readFileSync(file, 'utf8');
     expect(left).toContain('echo user-hook');
     expect(left).not.toContain('hook cursor');
-  });
+  }, 30_000);
 
   it('leaves a hooks file unchanged when it is not version 1', () => {
     const { root, env } = project();

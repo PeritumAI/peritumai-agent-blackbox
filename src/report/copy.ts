@@ -3,7 +3,7 @@ export const METHOD_CORE =
   'Black Box records events that the agent reports through its hooks. Each event is chained to the previous one with a SHA-256 hash, so editing, deleting or reordering events shows up when the log is verified. Someone with full access to this computer could still rewrite the whole log; use `blackbox anchor` to record the current hash somewhere else. Secrets are masked before writing on a best-effort basis. Brakes catch common dangerous commands, not every possible one. Recording-only hooks run in the background, so an event can be stored just after the one that followed it. The sequence number is the order in which events arrived.';
 
 export const METHOD_EXTRA =
-  'Snapshots have a size and time limit. Very large folders are not copied, and the agent is asked first. When Claude Code runs without a window (`claude -p`), it stops background hooks as it exits, so a few recording-only events at the end of a session can be missing.';
+  'Snapshots have a size and time limit. Files and folders that are too large are not copied, and the agent is asked first. When Claude Code runs without a window (`claude -p`), it stops background hooks as it exits, so a few recording-only events at the end of a session can be missing.';
 
 export const METHOD = `${METHOD_CORE} ${METHOD_EXTRA}`;
 

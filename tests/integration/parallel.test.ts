@@ -11,7 +11,7 @@ afterEach(() => {
   for (const dir of made.splice(0)) rmSync(dir, { recursive: true, force: true });
 });
 
-function once(root: string, env: NodeJS.ProcessEnv, n: number): Promise<void> {
+function once(root: string, env: NodeJS.ProcessEnv, command: string): Promise<void> {
   return new Promise((resolve, reject) => {
     const child = spawn(process.execPath, [blackboxCli, 'hook', 'claude'], { cwd: root, env, windowsHide: true });
     let stderr = '';
@@ -30,14 +30,14 @@ function once(root: string, env: NodeJS.ProcessEnv, n: number): Promise<void> {
         session_id: 'parallel',
         cwd: root,
         tool_name: 'Bash',
-        tool_input: { command: `echo ${n}` },
+        tool_input: { command },
       }),
     );
   });
 }
 
 describe('parallel appends', () => {
-  it('keeps seq 1..20 with no interleaved bytes', async () => {
+  it('drains pending and keeps seq 1..21 with no gaps', async () => {
     const root = mkdtempSync(path.join(tmpdir(), 'blackbox-parallel-'));
     mkdirSync(path.join(root, '.git'));
     made.push(root);
@@ -49,15 +49,17 @@ describe('parallel appends', () => {
       NO_COLOR: '1',
       CLAUDE_PROJECT_DIR: '',
     };
-    await Promise.all(Array.from({ length: 20 }, (_, n) => once(root, env, n)));
+    await Promise.all(Array.from({ length: 20 }, (_, n) => once(root, env, `echo ${n}`)));
+    await once(root, env, 'echo drain');
     const logDir = path.join(root, '.blackbox', 'log');
     const name = readdirSync(logDir).find((item) => item.endsWith('.jsonl'));
     const text = readFileSync(path.join(logDir, name ?? ''), 'utf8');
     const rows = text.split('\n').filter((line) => line.length > 0);
     const events = rows.map((line) => JSON.parse(line) as { seq: number; input: { command: string }; kind: string });
-    expect(events.map((event) => event.seq)).toEqual(Array.from({ length: 20 }, (_, n) => n + 1));
+    expect(events.map((event) => event.seq)).toEqual(Array.from({ length: 21 }, (_, n) => n + 1));
     expect(events.every((event) => event.kind === 'pre_tool')).toBe(true);
-    expect(new Set(events.map((event) => event.input.command))).toEqual(new Set(Array.from({ length: 20 }, (_, n) => `echo ${n}`)));
+    const commands = new Set(events.map((event) => event.input.command));
+    for (let n = 0; n < 20; n += 1) expect(commands.has(`echo ${n}`)).toBe(true);
     expect(readdirSync(path.join(root, '.blackbox', 'pending')).filter((item) => item.endsWith('.json'))).toEqual([]);
   }, 60_000);
 });

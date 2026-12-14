@@ -58,9 +58,8 @@ describe('trash', () => {
     writeFileSync(big, '');
     truncateSync(big, 60 * 1024 * 1024 + 1);
     const skipped = snapshotTargets(root, [{ path: big, kind: 'path', ruleId: 'SB-RM-INSIDE' }], 's', new Date());
-    expect(skipped[0]?.skipped).toBe('too-large');
-    expect(readTrash(root)[0]?.skipped).toBe('too-large');
-    expect(readdirSync(path.join(root, '.blackbox', 'trash', 'blobs'))).toHaveLength(0);
+    expect(skipped[0]).toMatchObject({ id: '', skipped: 'too-large', failed: true });
+    expect(readTrash(root)).toEqual([]);
 
     const outside = mkdtempSync(path.join(tmpdir(), 'blackbox-outside-'));
     made.push(outside);
@@ -79,6 +78,24 @@ describe('trash', () => {
       .join('\n');
     expect(blobText).not.toContain(SECRET);
     expect(lstatSync(link).isSymbolicLink()).toBe(true);
+  });
+
+  it('keeps a folder snapshot when one file inside is over the file cap', () => {
+    const root = project();
+    mkdirSync(path.join(root, '.blackbox'));
+    writeFileSync(path.join(root, '.blackbox', 'config.json'), JSON.stringify({ snapshotMaxFileBytes: 4 }));
+    const dir = path.join(root, 'src');
+    mkdirSync(dir);
+    writeFileSync(path.join(dir, 'small.txt'), 'ok');
+    writeFileSync(path.join(dir, 'big.txt'), 'too-big');
+    const saved = snapshotTargets(root, [{ path: dir, kind: 'path', ruleId: 'SB-RM-INSIDE' }], 's', new Date());
+    expect(saved[0]?.failed).toBe(false);
+    expect(saved[0]?.id.length).toBeGreaterThan(0);
+    const item = readTrash(root)[0];
+    const skipped = item?.files?.find((file) => file.path.endsWith('big.txt'));
+    const kept = item?.files?.find((file) => file.path.endsWith('small.txt'));
+    expect(skipped?.skipped).toBe('too-large');
+    expect(kept?.sha256).toMatch(/^[0-9a-f]{64}$/);
   });
 
   it('purges old items and waits an hour before the next opportunistic purge', () => {

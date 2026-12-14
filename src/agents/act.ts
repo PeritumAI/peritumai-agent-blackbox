@@ -23,14 +23,18 @@ export function hookName(event: AgentEvent): string {
   return typeof name === 'string' ? name : '';
 }
 
+const WHY: Record<NonNullable<Saved['skipped']>, string> = {
+  'too-large': 'too large',
+  'too-many-files': 'too many files',
+  'size-limit': 'over the size limit',
+  'time-budget': 'over the time limit',
+  'git-unavailable': 'git not available',
+};
+
 function savedLine(shot: Saved): string {
-  if (shot.failed && shot.skipped === 'time-budget') {
-    return `Black Box could not save ${shot.path} to the trash: over the time limit. Nothing was copied.`;
+  if (shot.failed && shot.skipped) {
+    return `Black Box could not save ${shot.path} to the trash: ${WHY[shot.skipped]}. Nothing was copied.`;
   }
-  if (shot.failed && shot.skipped === 'too-large') {
-    return `Black Box could not save ${shot.path} to the trash: too large. Nothing was copied.`;
-  }
-  if (shot.skipped) return `Black Box skipped ${shot.path}: ${shot.skipped}.`;
   return `Black Box saved ${shot.path} to the 7-day trash (${shot.id}).`;
 }
 
@@ -68,7 +72,7 @@ export function finishDecision(
     ...(ids.length > 0 ? { snapshotIds: ids } : {}),
   };
   const snapshots: EventDraft[] = shots
-    .filter((item) => item.id.length > 0 || item.skipped === 'time-budget')
+    .filter((item) => item.id.length > 0 || item.failed)
     .map((item) => ({
       v: 1 as const,
       ...(draft.ts ? { ts: draft.ts } : {}),
@@ -85,7 +89,7 @@ export function finishDecision(
         path: item.path,
         ...(item.sha256 ? { sha256: item.sha256 } : {}),
         ...(item.skipped ? { skipped: item.skipped } : {}),
-        ...(item.failed && item.skipped ? { failed: true } : {}),
+        ...(item.failed ? { failed: true } : {}),
       },
     }));
   const response = respond(decision, event);

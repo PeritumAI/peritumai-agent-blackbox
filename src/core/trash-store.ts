@@ -6,6 +6,9 @@ import { trashDir } from './paths.js';
 
 export type TrashKind = 'file' | 'dir-manifest' | 'git-patch' | 'reverse-edit';
 
+/** Why a whole snapshot was not copied. A file inside a folder uses only `too-large`. */
+export type SnapshotSkip = 'too-large' | 'too-many-files' | 'size-limit' | 'time-budget' | 'git-unavailable';
+
 export interface TrashFile {
   path: string;
   sha256?: string;
@@ -25,7 +28,7 @@ export interface TrashItem {
   size: number;
   sessionId: string;
   ruleId?: string;
-  skipped?: 'too-large';
+  skipped?: SnapshotSkip;
   files?: TrashFile[];
   patchSha?: string;
   untracked?: TrashFile[];

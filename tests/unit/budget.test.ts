@@ -1,11 +1,14 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { agents } from '@peritumai/seatbelt';
+import { agents, type AgentEvent } from '@peritumai/seatbelt';
 import { afterEach, describe, expect, it } from 'vitest';
 import { act } from '../../src/agents/act.js';
+import { runTrash } from '../../src/commands/trash.js';
 import { appendEvents } from '../../src/core/chain.js';
+import type { BlackBoxEvent } from '../../src/core/events.js';
 import { sleepMs } from '../../src/core/files.js';
+import { renderReport } from '../../src/report/html.js';
 import { readTrash } from '../../src/core/trash-store.js';
 import { readEvents } from '../../src/core/verify.js';
 
@@ -55,35 +58,73 @@ describe('snapshot budget', () => {
     expect(readTrash(root)).toEqual([]);
   });
 
+  it('says a folder with too many files was not copied', () => {
+    const acted = deleteDir({ snapshotMaxDirFiles: 0 });
+    const missed = acted.drafts.find((draft) => draft.kind === 'snapshot');
+    const missedPath = missed?.input as { path?: string; skipped?: string; failed?: boolean } | undefined;
+    expect(missedPath?.skipped).toBe('too-many-files');
+    expect(missedPath?.failed).toBe(true);
+    expect(missed?.reason).toBe(
+      `Black Box could not save ${missedPath?.path} to the trash: too many files. Nothing was copied.`,
+    );
+    expect(missed?.reason).not.toContain('Black Box saved');
+    expect(readTrash(acted.root)).toEqual([]);
+  });
+
   it('says a folder over the size limit was not copied', () => {
-    const root = mkdtempSync(path.join(tmpdir(), 'blackbox-huge-'));
+    const acted = deleteDir({ snapshotMaxDirBytes: 1 });
+    const missed = acted.drafts.find((draft) => draft.kind === 'snapshot');
+    const missedPath = missed?.input as { path?: string; skipped?: string; failed?: boolean } | undefined;
+    expect(missedPath?.skipped).toBe('size-limit');
+    expect(missed?.reason).toBe(
+      `Black Box could not save ${missedPath?.path} to the trash: over the size limit. Nothing was copied.`,
+    );
+    expect(readTrash(acted.root)).toEqual([]);
+  });
+
+  it('asks when a file is over the size cap, leaves the trash empty, and counts no snapshot', () => {
+    const root = mkdtempSync(path.join(tmpdir(), 'blackbox-bigfile-'));
     mkdirSync(path.join(root, '.git'));
     mkdirSync(path.join(root, '.blackbox'));
     made.push(root);
-    writeFileSync(path.join(root, '.blackbox', 'config.json'), JSON.stringify({ snapshotMaxDirFiles: 0 }));
-    const dir = path.join(root, 'src');
-    mkdirSync(dir);
-    writeFileSync(path.join(dir, 'a.txt'), 'a');
-    const event = agents.claude.parse(
-      JSON.stringify({
-        hook_event_name: 'PreToolUse',
-        session_id: 's',
-        cwd: root,
-        tool_name: 'Bash',
-        tool_input: { command: 'rm -rf src' },
-      }),
-      {},
-    );
-    if (!event) throw new Error('expected a Claude event');
+    writeFileSync(path.join(root, '.blackbox', 'config.json'), JSON.stringify({ snapshotMaxFileBytes: 8 }));
+    writeFileSync(path.join(root, 'big.bin'), '0123456789');
+    const event = claude(root, 'rm big.bin');
     const acted = act('claude', event, root, new Date('2026-12-14T13:24:59.000Z'));
+    const text = [acted.stdout, ...acted.drafts.map((draft) => draft.reason ?? '')].join('\n');
+    expect(acted.stdout).toContain('"permissionDecision":"ask"');
+    expect(text).toContain('could not save');
+    expect(text).not.toContain('Black Box saved');
     const missed = acted.drafts.find((draft) => draft.kind === 'snapshot');
-    const missedPath = (missed?.input as { path?: string; skipped?: string; failed?: boolean } | undefined);
-    expect(missedPath?.skipped).toBe('too-large');
-    expect(missedPath?.failed).toBe(true);
-    expect(missed?.reason).toBe(
-      `Black Box could not save ${missedPath?.path} to the trash: too large. Nothing was copied.`,
+    const input = missed?.input as { skipped?: string; failed?: boolean } | undefined;
+    expect(input?.skipped).toBe('too-large');
+    expect(input?.failed).toBe(true);
+    expect(missed?.reason).toContain('too large');
+    expect(readTrash(root)).toEqual([]);
+    let listed = '';
+    const code = runTrash(
+      { ok: true, command: ['trash', 'list'], flags: {}, positionals: [] },
+      {
+        stdout: { write(chunk: string) { listed += chunk; } },
+        stderr: { write() { /* unused */ } },
+        env: process.env,
+        cwd: root,
+        isTTY: false,
+        columns: 80,
+      },
     );
-    expect(missed?.reason).not.toContain('Black Box saved');
+    expect(code).toBe(0);
+    expect(listed).toBe('Black Box: trash is empty.\n');
+    const events = asEvents(acted.drafts);
+    const html = renderReport(events, {
+      project: root,
+      verifyResult: { ok: true, seq: events.length, hash: 'cd'.repeat(32), warnings: [] },
+      trashIndex: [],
+      generatedAt: new Date('2026-12-14T13:24:59.000Z'),
+      version: '1.0.0',
+    });
+    expect(html).toContain('<b>0</b><span>snapshots</span>');
+    expect(html).toContain('NOT SAVED');
   });
 
   it('stamps the snapshot with the tool event time', () => {
@@ -121,3 +162,40 @@ describe('snapshot budget', () => {
     expect(decided?.ts).toBe('2026-12-14T13:24:59.000Z');
   });
 });
+
+function claude(root: string, command: string): AgentEvent {
+  const event = agents.claude.parse(
+    JSON.stringify({
+      hook_event_name: 'PreToolUse',
+      session_id: 's',
+      cwd: root,
+      tool_name: 'Bash',
+      tool_input: { command },
+    }),
+    {},
+  );
+  if (!event) throw new Error('expected a Claude event');
+  return event;
+}
+
+function deleteDir(settings: { snapshotMaxDirFiles?: number; snapshotMaxDirBytes?: number }): { root: string; drafts: ReturnType<typeof act>['drafts'] } {
+  const root = mkdtempSync(path.join(tmpdir(), 'blackbox-huge-'));
+  mkdirSync(path.join(root, '.git'));
+  mkdirSync(path.join(root, '.blackbox'));
+  made.push(root);
+  writeFileSync(path.join(root, '.blackbox', 'config.json'), JSON.stringify(settings));
+  const dir = path.join(root, 'src');
+  mkdirSync(dir);
+  writeFileSync(path.join(dir, 'a.txt'), 'hello');
+  return { root, drafts: act('claude', claude(root, 'rm -rf src'), root, new Date('2026-12-14T13:24:59.000Z')).drafts };
+}
+
+function asEvents(drafts: ReturnType<typeof act>['drafts']): BlackBoxEvent[] {
+  return drafts.map((draft, index) => ({
+    ...draft,
+    seq: index + 1,
+    ts: draft.ts ?? '2026-12-14T13:24:59.000Z',
+    prevHash: 'ab'.repeat(32),
+    hash: 'cd'.repeat(32),
+  }));
+}

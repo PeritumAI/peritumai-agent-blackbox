@@ -3,7 +3,7 @@ import { lstatSync, readFileSync, readlinkSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import type { BlackBoxSettings } from './config.js';
 import { trashDir } from './paths.js';
-import { appendTrash, ensureTrash, freshId, putBlob, readBlob, type TrashFile, type TrashItem } from './trash-store.js';
+import { appendTrash, ensureTrash, freshId, putBlob, readBlob, type SnapshotSkip, type TrashFile, type TrashItem } from './trash-store.js';
 
 function git(root: string, args: string[]): { ok: boolean; text: string; bytes: Buffer; missing: boolean } {
   const result = spawnSync('git', args, {
@@ -29,6 +29,10 @@ function listed(root: string, rel: string, maxFile: number): TrashFile {
   return { path: full, sha256: blob.sha256, size: blob.size };
 }
 
+function gitMiss(skipped: SnapshotSkip): { failed: true; skipped: SnapshotSkip } {
+  return { failed: true, skipped };
+}
+
 /** Working tree patch plus untracked blobs. `failed` when git is missing or the tree is over the cap. */
 export function captureGit(
   root: string,
@@ -37,18 +41,20 @@ export function captureGit(
   at: Date,
   settings: BlackBoxSettings,
   expired?: () => boolean,
-): { item?: TrashItem; failed: boolean; timedOut?: boolean } {
+): { item?: TrashItem; failed: boolean; timedOut?: boolean; skipped?: SnapshotSkip } {
   if (expired?.()) return { failed: true, timedOut: true };
   const inside = git(root, ['rev-parse', '--is-inside-work-tree']);
-  if (inside.missing || !inside.ok) return { failed: true };
+  if (inside.missing || !inside.ok) return gitMiss('git-unavailable');
   let diff = git(root, ['diff', 'HEAD', '--binary']);
-  if (diff.missing) return { failed: true };
+  if (diff.missing) return gitMiss('git-unavailable');
   if (!diff.ok) diff = git(root, ['diff', '--binary']);
-  if (diff.missing) return { failed: true };
+  if (diff.missing) return gitMiss('git-unavailable');
+  if (diff.bytes.length > settings.snapshotMaxFileBytes) return gitMiss('too-large');
+  if (diff.bytes.length > settings.snapshotMaxDirBytes) return gitMiss('size-limit');
   const names = git(root, ['ls-files', '-z', '--others', '--exclude-standard']);
-  if (names.missing) return { failed: true };
+  if (names.missing) return gitMiss('git-unavailable');
   const rels = names.ok ? names.text.split('\0').filter((item) => item.length > 0) : [];
-  if (rels.length > settings.snapshotMaxDirFiles) return { failed: true };
+  if (rels.length > settings.snapshotMaxDirFiles) return gitMiss('too-many-files');
   const untracked: TrashFile[] = [];
   let bytes = diff.bytes.length;
   for (const rel of rels) {
@@ -57,10 +63,10 @@ export function captureGit(
     try {
       const file = listed(root, rel, settings.snapshotMaxFileBytes);
       if (!file.skipped) bytes += file.size;
-      if (bytes > settings.snapshotMaxDirBytes) return { failed: true };
+      if (bytes > settings.snapshotMaxDirBytes) return gitMiss('size-limit');
       untracked.push(file);
     } catch {
-      return { failed: true };
+      return gitMiss('too-large');
     }
   }
   if (expired?.()) return { failed: true, timedOut: true };

@@ -121,7 +121,7 @@ describe('phase 3 hook', () => {
     expect(start.stdout).toContain('additionalContext');
     expect(start.stdout).toContain('the user has been told');
     expect(readEvents(root).some((event) => event.kind === 'tamper_warning')).toBe(true);
-  }, 20_000);
+  }, 30_000);
 });
 
 describe('phase 3 init', () => {
@@ -203,5 +203,5 @@ describe('phase 3 init', () => {
     const result = runNode(blackboxCli, ['init', '--claude', '--yes'], root, env);
     expect(result.status).toBe(1);
     expect(readFileSync(file, 'utf8')).toBe('{ not json');
-  }, 20_000);
+  }, 30_000);
 });

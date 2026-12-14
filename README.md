@@ -10,7 +10,7 @@ Black Box records what an agent reports through its hooks, blocks common dangero
 
 - Node.js 22 or newer
 - Claude Code 2.1.139 or later, for `blackbox init --claude`
-- Cursor with Agents Window hooks (`hooks.json` version 1), for `blackbox init --cursor`. The [hooks page](https://docs.grok.com/build/agents-window/hooks) does not name a minimum app version. `https://cursor.com/docs/hooks` opens that page.
+- Cursor with Agents Window hooks (`hooks.json` version 1), for `blackbox init --cursor`. The [hooks page](https://cursor.com/docs/hooks) does not name a minimum app version.
 
 ## Install
 
@@ -70,7 +70,7 @@ blackbox anchor
 
 ## Limits
 
-Snapshots have a size and time limit. Very large folders are not copied, and the agent is asked first. When Claude Code runs without a window (`claude -p`), it stops background hooks as it exits, so a few recording-only events at the end of a session can be missing.
+Snapshots have a size and time limit. Files and folders that are too large are not copied, and the agent is asked first. When Claude Code runs without a window (`claude -p`), it stops background hooks as it exits, so a few recording-only events at the end of a session can be missing.
 
 A single file over 50 MB is not copied. A directory over 20,000 files or 500 MB is not copied. Snapshots in one hook call share 4 seconds, and that budget is at most 7 seconds.
 

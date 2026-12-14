@@ -47,8 +47,8 @@ export function statusOf(event: BlackBoxEvent): StatusName {
 
 function notSaved(event: BlackBoxEvent): boolean {
   const input = record(event.input);
-  if (input?.skipped === 'time-budget') return true;
-  return input?.skipped === 'too-large' && input.failed === true;
+  if (!input) return false;
+  return input.failed === true || typeof input.skipped === 'string';
 }
 
 /** Command, path, or prompt. A bare reason is shown as `{event} ({reason})`. */

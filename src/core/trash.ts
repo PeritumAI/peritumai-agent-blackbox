@@ -3,7 +3,7 @@ import path from 'node:path';
 import { loadConfig, type BlackBoxSettings } from './config.js';
 import { errorCode } from './files.js';
 import { captureGit } from './trash-git.js';
-import { appendTrash, freshId, putBlob, type TrashFile, type TrashItem } from './trash-store.js';
+import { appendTrash, freshId, putBlob, type SnapshotSkip, type TrashFile, type TrashItem } from './trash-store.js';
 
 export type { TrashItem, TrashFile };
 
@@ -11,7 +11,7 @@ export interface Saved {
   id: string;
   path: string;
   sha256?: string;
-  skipped?: 'too-large' | 'time-budget';
+  skipped?: SnapshotSkip;
   failed: boolean;
 }
 
@@ -54,8 +54,12 @@ function overTime(budget: Budget): boolean {
   return budget.now() >= budget.deadline;
 }
 
+function missed(target: string, skipped: SnapshotSkip): Saved {
+  return { id: '', path: target, skipped, failed: true };
+}
+
 function timedOut(target: string): Saved {
-  return { id: '', path: target, skipped: 'time-budget', failed: true };
+  return missed(target, 'time-budget');
 }
 
 function itemBase(id: string, at: Date, kind: TrashItem['kind'], originalPath: string, sessionId: string, ruleId: string | undefined, size: number): TrashItem {
@@ -73,6 +77,7 @@ function itemBase(id: string, at: Date, kind: TrashItem['kind'], originalPath: s
 function saveFile(root: string, target: string, sessionId: string, ruleId: string | undefined, at: Date, maxFile: number, budget: Budget): Saved {
   if (overTime(budget)) return timedOut(target);
   const st = lstatSync(target);
+  if (!st.isSymbolicLink() && st.size > maxFile) return missed(target, 'too-large');
   const id = freshId(root);
   if (st.isSymbolicLink()) {
     const link = readlinkSync(target);
@@ -80,12 +85,6 @@ function saveFile(root: string, target: string, sessionId: string, ruleId: strin
     row.files = [{ path: target, size: row.size, link }];
     appendTrash(root, [row]);
     return { id, path: target, failed: false };
-  }
-  if (st.size > maxFile) {
-    const row = itemBase(id, at, 'file', target, sessionId, ruleId, st.size);
-    row.skipped = 'too-large';
-    appendTrash(root, [row]);
-    return { id, path: target, skipped: 'too-large', failed: false };
   }
   const bytes = budget.readFile(target);
   if (overTime(budget)) return timedOut(target);
@@ -96,7 +95,7 @@ function saveFile(root: string, target: string, sessionId: string, ruleId: strin
   return { id, path: target, sha256: blob.sha256, failed: false };
 }
 
-function walk(dir: string, maxFile: number, maxFiles: number, maxBytes: number, budget: Budget): { files: TrashFile[]; bytes: number; over: false | 'too-large' | 'time-budget' } {
+function walk(dir: string, maxFile: number, maxFiles: number, maxBytes: number, budget: Budget): { files: TrashFile[]; bytes: number; over: false | 'too-large' | 'too-many-files' | 'size-limit' | 'time-budget' } {
   const files: TrashFile[] = [];
   const stack = [dir];
   let bytes = 0;
@@ -130,7 +129,8 @@ function walk(dir: string, maxFile: number, maxFiles: number, maxBytes: number, 
           files.push({ path: full, size });
         }
       }
-      if (files.length > maxFiles || bytes > maxBytes) return { files, bytes, over: 'too-large' };
+      if (files.length > maxFiles) return { files, bytes, over: 'too-many-files' };
+      if (bytes > maxBytes) return { files, bytes, over: 'size-limit' };
     }
   }
   return { files, bytes, over: false };
@@ -140,13 +140,8 @@ function saveDir(root: string, target: string, sessionId: string, ruleId: string
   if (overTime(budget)) return timedOut(target);
   const listed = walk(target, settings.snapshotMaxFileBytes, settings.snapshotMaxDirFiles, settings.snapshotMaxDirBytes, budget);
   if (listed.over === 'time-budget') return timedOut(target);
+  if (listed.over) return missed(target, listed.over);
   const id = freshId(root);
-  if (listed.over === 'too-large') {
-    const row = itemBase(id, at, 'dir-manifest', target, sessionId, ruleId, listed.bytes);
-    row.skipped = 'too-large';
-    appendTrash(root, [row]);
-    return { id, path: target, skipped: 'too-large', failed: true };
-  }
   const files: TrashFile[] = [];
   for (const file of listed.files) {
     if (overTime(budget)) return timedOut(target);
@@ -183,7 +178,8 @@ export function snapshotTargets(
       }
       const git = captureGit(root, sessionId, target.ruleId, at, settings, () => overTime(budget));
       if (git.timedOut) saved.push(timedOut(root));
-      else saved.push(git.item ? { id: git.item.id, path: root, sha256: git.item.sha256, failed: git.failed } : { id: '', path: root, failed: true });
+      else if (git.item && !git.failed) saved.push({ id: git.item.id, path: root, sha256: git.item.sha256, failed: false });
+      else saved.push(missed(root, git.skipped ?? 'git-unavailable'));
       continue;
     }
     if (target.path.length === 0) continue;
@@ -195,7 +191,7 @@ export function snapshotTargets(
     if (kind === 'missing') continue;
     if (kind === 'dir') saved.push(saveDir(root, target.path, sessionId, target.ruleId, at, settings, budget));
     else if (kind === 'file' || kind === 'link') saved.push(saveFile(root, target.path, sessionId, target.ruleId, at, settings.snapshotMaxFileBytes, budget));
-    else saved.push({ id: '', path: target.path, failed: true });
+    else saved.push(missed(target.path, 'too-large'));
   }
   return saved;
 }
