@@ -6,6 +6,7 @@ Brand: shared PeritumAI system (`design/DESIGN-SYSTEM.md`, `design/tokens.css`).
 - Symbols (with ASCII fallback when the terminal isn't UTF-8 / on old Windows consoles):
   | Status | Symbol | Fallback | Color (ANSI) |
   |---|---|---|---|
+  | Recorded | `·` | `.` | dim |
   | Allowed | `●` | `*` | dim |
   | Snapshot | `◆` | `+` | cyan |
   | Asked | `◐` | `?` | yellow |

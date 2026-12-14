@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -73,7 +73,7 @@ function spawned(name) {
       input: payload(name),
       encoding: 'utf8',
       windowsHide: true,
-      env: { ...process.env, APPDATA: dir, HOME: dir, USERPROFILE: dir },
+      env: { ...process.env, APPDATA: dir, HOME: dir, USERPROFILE: dir, CLAUDE_PROJECT_DIR: '' },
     });
     samples.push(performance.now() - started);
     if (result.status !== 0 || result.stdout !== '') {
@@ -94,4 +94,36 @@ console.log(`postToolUse median ms: ${percentile(post, 50).toFixed(1)}`);
 console.log(`postToolUse p95 ms: ${percentile(post, 95).toFixed(1)}`);
 console.log('processes the agent waits for per tool call: Claude 1 (PreToolUse)');
 
+const snapDir = mkdtempSync(path.join(tmpdir(), 'blackbox-bench-snap-'));
+mkdirSync(path.join(snapDir, '.git'));
+const src = path.join(snapDir, 'src');
+mkdirSync(src);
+for (let i = 0; i < 200; i += 1) writeFileSync(path.join(src, `f${i}.txt`), `file ${i}\n`);
+const snapPayload = JSON.stringify({
+  hook_event_name: 'PreToolUse',
+  session_id: 'bench',
+  cwd: snapDir,
+  tool_name: 'Bash',
+  tool_input: { command: 'rm -rf src' },
+});
+const snaps = [];
+for (let i = 0; i < calls; i += 1) {
+  const started = performance.now();
+  const result = spawnSync(process.execPath, [cli, 'hook', 'claude'], {
+    cwd: snapDir,
+    input: snapPayload,
+    encoding: 'utf8',
+    windowsHide: true,
+    env: { ...process.env, APPDATA: snapDir, HOME: snapDir, USERPROFILE: snapDir, CLAUDE_PROJECT_DIR: '' },
+  });
+  snaps.push(performance.now() - started);
+  if (result.status !== 0 || result.stdout !== '') {
+    console.error('spawned snapshot failed', result.status, result.stdout, result.stderr);
+    process.exitCode = 1;
+  }
+}
+console.log(`snapshot rm median ms: ${percentile(snaps, 50).toFixed(1)}`);
+console.log(`snapshot rm p95 ms: ${percentile(snaps, 95).toFixed(1)}`);
+
 rmSync(dir, { recursive: true, force: true });
+rmSync(snapDir, { recursive: true, force: true });

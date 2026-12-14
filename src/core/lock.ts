@@ -1,4 +1,4 @@
-import { closeSync, fsyncSync, openSync, readFileSync, unlinkSync, writeSync } from 'node:fs';
+import { closeSync, fsyncSync, openSync, readFileSync, statSync, unlinkSync, writeSync } from 'node:fs';
 import { errorCode, ensureStore, privateFile, sleepMs } from './files.js';
 import { lockPath } from './paths.js';
 
@@ -62,9 +62,13 @@ function isStale(file: string, now: Date, staleMs: number): boolean {
   try {
     const lines = readFileSync(file, 'utf8').split(/\n/).map((line) => line.trim()).filter((line) => line.length > 0);
     const ts = Date.parse(lines[1] ?? '');
-    if (Number.isNaN(ts)) return true;
-    return now.getTime() - ts > staleMs;
+    if (!Number.isNaN(ts)) return now.getTime() - ts > staleMs;
   } catch {
-    return true;
+    // The holder may still be writing the pid line. Use mtime below.
+  }
+  try {
+    return now.getTime() - statSync(file).mtimeMs > staleMs;
+  } catch {
+    return false;
   }
 }

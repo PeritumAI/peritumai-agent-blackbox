@@ -1,9 +1,11 @@
 import { agents } from '@peritumai/seatbelt';
-import { toDraft } from '../agents/bridge.js';
-import { appendEvents } from '../core/chain.js';
+import { act, denyIfClosed, type Held } from '../agents/act.js';
+import { appendEvents, readHead } from '../core/chain.js';
 import { now } from '../core/clock.js';
 import type { BlackBoxAgent, EventDraft } from '../core/events.js';
+import { mismatchedHooks, tamperText } from '../core/fingerprint.js';
 import { projectRoot } from '../core/paths.js';
+import { maybePurge } from '../core/trash-maintain.js';
 import type { Io } from '../io.js';
 import { readStdin } from '../stdin.js';
 
@@ -41,22 +43,53 @@ function workspaceRoot(raw: unknown): string | undefined {
   return projectRoot(roots[0]);
 }
 
-/**
- * One log per project. Never `event.cwd`: a hook whose cwd is another folder
- * would open a second chain. Claude sets `CLAUDE_PROJECT_DIR`. The Agents
- * Window sends `workspace_roots`. Otherwise use the hook process cwd.
- */
+/** One log per project. Never `event.cwd`. */
 function storeFor(agent: string, raw: unknown, io: Io): string {
   return claudeProjectDir(agent, io.env) ?? workspaceRoot(raw) ?? projectRoot(io.cwd);
 }
 
+function withMessage(stdout: string, message: string | undefined): string {
+  if (!message) return stdout;
+  const trimmed = stdout.trim();
+  if (trimmed.length === 0) return `${JSON.stringify({ systemMessage: message })}\n`;
+  try {
+    const parsed = JSON.parse(trimmed) as Record<string, unknown>;
+    if (typeof parsed === 'object' && parsed !== null) {
+      parsed.systemMessage = message;
+      return `${JSON.stringify(parsed)}\n`;
+    }
+  } catch {
+    // The decision text stays. The warning is a separate JSON object.
+  }
+  return `${JSON.stringify({ systemMessage: message })}\n${stdout}`;
+}
+
+function tamperDrafts(root: string, drafts: EventDraft[]): { drafts: EventDraft[]; message?: string } {
+  const session = drafts.some((draft) => draft.hookEvent === 'SessionStart' || draft.hookEvent === 'sessionStart');
+  const seq = (readHead(root)?.seq ?? 0) + 1;
+  if (!session && seq % 50 !== 0) return { drafts };
+  const files = mismatchedHooks(root);
+  if (files.length === 0) return { drafts };
+  const reason = files.map((file) => tamperText(file)).join(' ');
+  const warning: EventDraft = {
+    v: 1,
+    agent: drafts[0]?.agent ?? 'claude-code',
+    sessionId: drafts[0]?.sessionId ?? '',
+    cwd: root,
+    kind: 'tamper_warning',
+    reason,
+  };
+  return { drafts: [warning, ...drafts], message: tamperText(files[0] ?? '') };
+}
+
 /**
- * Recording only. No decision and no snapshot. Exit 0 and no stdout on every path,
- * including an internal error (`docs/FAIL-OPEN.md`).
+ * Record the event. Claude pre-tool calls also decide, snapshot, and maybe print a deny or an ask.
+ * Exit 0 and no decision JSON on an internal error, unless a fail-closed rule had already matched.
  */
 export async function runHook(agent: string, io: Io): Promise<number> {
   if (agent !== 'claude' && agent !== 'cursor') return 0;
   let store = storeFor(agent, undefined, io);
+  const held: Held = {};
   try {
     const text = await (io.readStdin ?? readStdin)();
     if (text.trim().length === 0) return 0;
@@ -66,9 +99,20 @@ export async function runHook(agent: string, io: Io): Promise<number> {
       return 0;
     }
     store = storeFor(agent, event.raw, io);
-    appendEvents([toDraft(event, now())], { root: store });
-    return 0;
+    try {
+      maybePurge(store);
+    } catch {
+      // A purge failure must not drop the event.
+    }
+    const acted = act(agent, event, store, now(), held);
+    const recorded = tamperDrafts(store, acted.drafts);
+    appendEvents(recorded.drafts, { root: store });
+    const stdout = withMessage(acted.stdout, recorded.message);
+    if (stdout.length > 0) io.stdout.write(stdout);
+    return acted.exitCode;
   } catch {
+    const denied = denyIfClosed(held);
+    if (denied.length > 0) io.stdout.write(denied);
     note(store, agent, 'internal error');
     return 0;
   }

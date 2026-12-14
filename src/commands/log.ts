@@ -33,8 +33,9 @@ export function statusOf(event: BlackBoxEvent): StatusName {
   if (event.kind === 'blackbox_error') return 'error';
   if (event.decision === 'deny') return 'blocked';
   if (event.decision === 'ask') return 'asked';
-  if (event.kind === 'snapshot' || (event.snapshotIds?.length ?? 0) > 0) return 'snapshot';
-  return 'allowed';
+  if (event.kind === 'snapshot') return 'snapshot';
+  if (event.decision === 'allow') return 'allowed';
+  return 'recorded';
 }
 
 function detailOf(event: BlackBoxEvent): string {

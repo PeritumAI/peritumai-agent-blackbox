@@ -1,8 +1,12 @@
 import { parseArgv } from './args.js';
 import { runAnchor } from './commands/anchor.js';
 import { runHook } from './commands/hook.js';
+import { runInit } from './commands/init.js';
 import { runLog } from './commands/log.js';
 import { listRules, testRules } from './commands/rules.js';
+import { runStatus } from './commands/status.js';
+import { runTrash } from './commands/trash.js';
+import { runUninstall } from './commands/uninstall.js';
 import { runVerify } from './commands/verify.js';
 import { helpText } from './help.js';
 import type { Io } from './io.js';
@@ -39,6 +43,10 @@ function dispatch(argv: string[], io: Io): number | Promise<number> {
   if (parsed.command[0] === 'log') return runLog(parsed, io);
   if (parsed.command[0] === 'verify') return runVerify(parsed, io);
   if (parsed.command[0] === 'anchor') return runAnchor(io);
+  if (parsed.command[0] === 'init') return runInit(parsed, io);
+  if (parsed.command[0] === 'uninstall') return runUninstall(parsed, io);
+  if (parsed.command[0] === 'status') return runStatus(io);
+  if (parsed.command[0] === 'trash') return runTrash(parsed, io);
   return notReady(name, io);
 }
 

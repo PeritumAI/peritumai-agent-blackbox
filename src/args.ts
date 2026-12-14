@@ -44,7 +44,7 @@ const tree: Spec[] = [
   ]),
   spec('status', {}, 0, 0),
   spec('anchor', {}, 0, 0),
-  spec('uninstall', { purge: 'bool' }, 0, 0),
+  spec('uninstall', { purge: 'bool', yes: 'bool' }, 0, 0),
 ];
 
 function knownFlags(commands: Spec[], into = new Map<string, FlagKind>()): Map<string, FlagKind> {

@@ -40,7 +40,7 @@ describe('main', () => {
   });
 
   it('says a later command is not available yet', async () => {
-    const result = await run(['init']);
+    const result = await run(['report']);
     expect(result.code).toBe(1);
     expect(result.stderr).toMatch(/not available yet/);
     expect(result.stdout).toBe('');
