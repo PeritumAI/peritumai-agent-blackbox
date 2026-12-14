@@ -6,7 +6,7 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 
 export const repoRoot = path.resolve(here, '../..');
 export const blackboxCli = path.join(repoRoot, 'dist', 'cli.js');
-export const seatbeltCli = path.resolve(repoRoot, '../peritumai-agent-seatbelt/dist/cli.js');
+export const seatbeltCli = path.join(repoRoot, 'node_modules', '@peritumai', 'seatbelt', 'dist', 'cli.js');
 
 export function runNode(
   script: string,
