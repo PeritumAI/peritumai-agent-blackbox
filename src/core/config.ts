@@ -8,6 +8,7 @@ const KEYS = [
   'snapshotMaxFileBytes',
   'snapshotMaxDirFiles',
   'snapshotMaxDirBytes',
+  'snapshotBudgetMs',
   'lockWaitMs',
   'staleLockMs',
   'maxInputChars',
@@ -95,5 +96,6 @@ export function loadConfig(opts: { projectRoot: string; userConfigFile?: string 
   const settings = baseline();
   apply(settings, readLayer(opts.userConfigFile ?? userConfigPath(), warnings));
   apply(settings, readLayer(configPath(opts.projectRoot), warnings));
+  settings.snapshotBudgetMs = Math.min(7000, Math.max(0, settings.snapshotBudgetMs));
   return { settings, warnings };
 }

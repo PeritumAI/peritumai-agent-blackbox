@@ -5,6 +5,7 @@ import type { BlackBoxEvent, Head, Kind } from './events.js';
 import { GENESIS } from './events.js';
 import { errorCode, logFiles } from './files.js';
 import { pendingDir } from './paths.js';
+import { findTorn } from './torn.js';
 
 export type ChainProblem = 'edited' | 'missing' | 'reordered' | 'unparseable';
 
@@ -50,11 +51,12 @@ function asEvent(value: unknown): BlackBoxEvent | undefined {
   return value as BlackBoxEvent;
 }
 
-function rowsIn(file: string): Row[] {
+function rowsIn(file: string, dropTail: boolean): Row[] {
   const text = readFileSync(file, 'utf8');
   const rows: Row[] = [];
   const lines = text.split('\n');
-  for (let i = 0; i < lines.length; i += 1) {
+  const end = dropTail && text.length > 0 && !text.endsWith('\n') ? lines.length - 1 : lines.length;
+  for (let i = 0; i < end; i += 1) {
     const raw = lines[i] ?? '';
     const line = raw.replace(/\r$/, '');
     if (line.length === 0) continue;
@@ -110,7 +112,9 @@ export function verifyChain(root: string): ChainResult {
   const files = logFiles(root);
   const head = readHead(root);
   const warnings = warningsFor(root, files, head);
-  const rows = files.flatMap((file) => rowsIn(file));
+  const torn = findTorn(root, head);
+  if (torn?.recoverable) warnings.push(`torn line in ${torn.file} after seq ${torn.lastSeq}`);
+  const rows = files.flatMap((file) => rowsIn(file, torn?.recoverable === true && path.basename(file) === torn.file));
   for (let i = 0; i < rows.length; i += 1) {
     const problem = brokenLink(rows, i, warnings);
     if (problem) return problem;
@@ -147,7 +151,7 @@ function matches(event: BlackBoxEvent, query: ReadQuery): boolean {
 export function readEvents(root: string, query: ReadQuery = {}): BlackBoxEvent[] {
   const events: BlackBoxEvent[] = [];
   for (const file of logFiles(root)) {
-    for (const row of rowsIn(file)) {
+    for (const row of rowsIn(file, false)) {
       if (row.event && matches(row.event, query)) events.push(row.event);
     }
   }

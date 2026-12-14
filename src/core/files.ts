@@ -48,7 +48,16 @@ export function logFiles(root: string): string[] {
     .map((name) => path.join(logDir(root), name));
 }
 
-/** Last complete line, reading only the tail. A line split by the window is dropped. */
+function committedLine(line: string): boolean {
+  try {
+    const parsed = JSON.parse(line) as { seq?: unknown; hash?: unknown };
+    return typeof parsed.seq === 'number' && typeof parsed.hash === 'string';
+  } catch {
+    return false;
+  }
+}
+
+/** Last complete line, reading only the tail. A trailing partial line with no newline is dropped. */
 export function lastCompleteLine(file: string): string | undefined {
   const fd = openSync(file, 'r');
   try {
@@ -64,6 +73,9 @@ export function lastCompleteLine(file: string): string | undefined {
       text = cut === -1 ? '' : text.slice(cut + 1);
     }
     const lines = text.split('\n').map((line) => line.replace(/\r$/, '')).filter((line) => line.length > 0);
+    const ends = buf.length > 0 && buf[buf.length - 1] === 0x0a;
+    const tail = lines.at(-1);
+    if (!ends && tail && !committedLine(tail)) lines.pop();
     return lines.at(-1);
   } finally {
     closeSync(fd);

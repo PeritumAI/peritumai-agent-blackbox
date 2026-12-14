@@ -9,6 +9,7 @@ import { ensureStore, errorCode, headFromLastLine, logFiles, privateFile, sleepM
 import { withLock } from './lock.js';
 import { headPath, logDir, pendingDir } from './paths.js';
 import { prepareDraft } from './prepare.js';
+import { findTorn, moveTorn } from './torn.js';
 
 export { GENESIS };
 
@@ -202,10 +203,15 @@ export function appendEvents(events: EventDraft[], opts: AppendOptions): AppendR
   const held = withLock(
     (info) => {
       const day = clock().toISOString().slice(0, 10);
+      const torn = findTorn(opts.root, readHead(opts.root));
+      const moved = torn?.recoverable ? moveTorn(opts.root, torn) : undefined;
       const recovered = recoveredHead(opts.root);
       const batch: EventDraft[] = [];
       if (info.brokeStale) {
         batch.push(prepareDraft(errorDraft(opts.root, 'stale lock broken', prepared[0]?.agent ?? 'claude-code', clock().toISOString()), settings, clock));
+      }
+      if (moved) {
+        batch.push(prepareDraft(errorDraft(opts.root, `torn line moved to log/torn/${moved}`, prepared[0]?.agent ?? 'claude-code', clock().toISOString()), settings, clock));
       }
       const waiting = readPending(opts.root);
       for (const row of waiting) batch.push(row.draft.kind === 'blackbox_error' && row.draft.reason === 'pending event unparseable' ? prepareDraft(row.draft, settings, clock) : row.draft);

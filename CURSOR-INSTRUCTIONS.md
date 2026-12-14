@@ -62,7 +62,7 @@ A **Node.js + TypeScript CLI** (`@peritumai/blackbox`) that plugs into AI coding
 
 ## 5. Non-negotiables
 1. **Never break the agent's session.** Internal error → record a `blackbox_error` event if possible → exit 0 with no decision (fail-open). Exception: Seatbelt `failClosed` rules → deny. Every fail-open path is listed in `docs/FAIL-OPEN.md`.
-2. **Fast:** hook body median under 80 ms on a 10,000-event log. Report the spawned-process median and p95 beside it; do not promise that process is under 80 ms. The hook returns inside 1 s. Lock wait max 2 s → write to `pending/` and continue (empty stdout, exit 0). Do not retry a compile cache. On Claude Code, recording-only hooks are `"async": true`, so the agent waits only for `PreToolUse`, `PreSkillShellCommand`, `SessionStart` and `SessionEnd`.
+2. **Fast:** hook body median under 80 ms on a 10,000-event log. Report the spawned-process median and p95 beside it; do not promise that process is under 80 ms. A hook call without a snapshot returns inside 1 s. A call that snapshots may take up to the snapshot budget (default 4 s, at most 7 s). Lock wait max 2 s → write to `pending/` and continue (empty stdout, exit 0). Do not retry a compile cache. On Claude Code, recording-only hooks are `"async": true`, so the agent waits only for `PreToolUse`, `PreSkillShellCommand`, `SessionStart` and `SessionEnd`.
 3. **Mask before hash and write** (Seatbelt's `maskDeep`). Trash file contents are **not** masked (they must restore exactly). They are local-only, permission-restricted, and never shown in reports (paths only).
 4. **No network, no telemetry.**
 5. **Touch only** `.blackbox/` and the agent config files `init`/`uninstall` manage, after a diff + `y` (or `--yes`). Never remove a user's own hooks.

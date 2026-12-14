@@ -125,5 +125,35 @@ for (let i = 0; i < calls; i += 1) {
 console.log(`snapshot rm median ms: ${percentile(snaps, 50).toFixed(1)}`);
 console.log(`snapshot rm p95 ms: ${percentile(snaps, 95).toFixed(1)}`);
 
+const bigRoot = mkdtempSync(path.join(tmpdir(), 'blackbox-bench-big-'));
+mkdirSync(path.join(bigRoot, '.git'));
+const big = path.join(bigRoot, 'big');
+mkdirSync(big);
+for (let i = 0; i < 5000; i += 1) writeFileSync(path.join(big, `f${i}.txt`), 'x\n');
+const bigPayload = JSON.stringify({
+  hook_event_name: 'PreToolUse',
+  session_id: 'bench',
+  cwd: bigRoot,
+  tool_name: 'Bash',
+  tool_input: { command: 'rm -rf big' },
+});
+const bigStarted = performance.now();
+const bigResult = spawnSync(process.execPath, [cli, 'hook', 'claude'], {
+  cwd: bigRoot,
+  input: bigPayload,
+  encoding: 'utf8',
+  windowsHide: true,
+  timeout: 15000,
+  env: { ...process.env, APPDATA: bigRoot, HOME: bigRoot, USERPROFILE: bigRoot, CLAUDE_PROJECT_DIR: '' },
+});
+const bigMs = performance.now() - bigStarted;
+const bigMode = bigResult.stdout.includes('"permissionDecision":"ask"') ? 'ask' : bigResult.stdout === '' ? 'done' : 'unexpected';
+console.log(`snapshot 5000 ms: ${bigMs.toFixed(1)} ${bigMode}`);
+if (bigMode === 'unexpected' || bigMs > 5000 || bigResult.status !== 0) {
+  console.error('5000-file snapshot exceeded 5 s or failed', bigResult.status, bigResult.stdout, bigResult.stderr);
+  process.exitCode = 1;
+}
+
 rmSync(dir, { recursive: true, force: true });
+rmSync(bigRoot, { recursive: true, force: true });
 rmSync(snapDir, { recursive: true, force: true });

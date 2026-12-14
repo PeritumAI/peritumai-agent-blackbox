@@ -2,7 +2,9 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { claudeCodeVersion } from '@peritumai/seatbelt';
 import { planClaudeSettings } from '../agents/claude-install.js';
+import { missingClaudeText, olderClaudeText } from '../agents/claude-note.js';
 import type { ParsedArgs } from '../args.js';
 import { ensureStore, errorCode } from '../core/files.js';
 import { hashFile, writeFingerprints } from '../core/fingerprint.js';
@@ -67,7 +69,11 @@ function ensureIgnore(root: string): void {
 }
 
 /** Install Claude Code hooks. Refuses this repo and the Seatbelt repo. Cursor waits for Phase 5. */
-export function runInit(parsed: ParsedArgs, io: Io): number {
+export async function runInit(
+  parsed: ParsedArgs,
+  io: Io,
+  versionDeps?: Parameters<typeof claudeCodeVersion>[0],
+): Promise<number> {
   const root = projectRoot(io.cwd);
   const name = packageName(root);
   if (name && BLOCKED.has(name)) {
@@ -81,6 +87,13 @@ export function runInit(parsed: ParsedArgs, io: Io): number {
   if (parsed.flags.claude !== true) {
     io.stderr.write('Black Box: pass --claude to install hooks.\n');
     return 1;
+  }
+  const version = await claudeCodeVersion(versionDeps);
+  if (version.found && !version.ok) {
+    io.stderr.write(`${olderClaudeText(version.version)}\n`);
+    if (parsed.flags.force !== true) return 1;
+  } else if (!version.found) {
+    io.stdout.write(`${missingClaudeText()}\n`);
   }
   const file = settingsFile(root, parsed.flags.user === true, io.env);
   const current = readText(file);

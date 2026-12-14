@@ -1,4 +1,5 @@
-import { lstatSync, mkdirSync, mkdtempSync, readFileSync, readlinkSync, readdirSync, rmSync, symlinkSync, truncateSync, writeFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readlinkSync, readdirSync, rmSync, symlinkSync, truncateSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -101,4 +102,71 @@ describe('trash', () => {
     maybePurge(root, new Date('2026-12-14T00:10:00.000Z'));
     expect(readTrash(root).some((item) => item.originalPath === file)).toBe(true);
   });
+
+  it('drops a blob that no index entry names', () => {
+    const root = project();
+    const file = path.join(root, 'note.txt');
+    writeFileSync(file, 'kept');
+    snapshotTargets(root, [{ path: file, kind: 'path', ruleId: 'SB-RM-INSIDE' }], 's', new Date());
+    const blobs = path.join(root, '.blackbox', 'trash', 'blobs');
+    const orphan = path.join(blobs, 'orphan');
+    writeFileSync(orphan, 'loose');
+    const live = readdirSync(blobs).filter((name) => name !== 'orphan');
+    expect(purgeTrash(root, new Date(), 100 * 86_400_000, 1024 * 1024 * 1024)).toBe(0);
+    expect(existsSync(orphan)).toBe(false);
+    expect(readdirSync(blobs)).toEqual(live);
+  });
+
+  it('restores a git patch when an untracked file is still identical', () => {
+    const root = gitProject();
+    const tracked = path.join(root, 'tracked.txt');
+    const extra = path.join(root, 'extra.txt');
+    writeFileSync(tracked, 'base\n');
+    git(root, ['add', 'tracked.txt']);
+    git(root, ['commit', '-m', 'base']);
+    writeFileSync(tracked, 'changed\n');
+    writeFileSync(extra, 'extra\n');
+    const saved = snapshotTargets(root, [{ path: root, kind: 'git-patch', ruleId: 'SB-GIT-REWRITE' }], 's', new Date());
+    expect(saved[0]?.failed).toBe(false);
+    git(root, ['reset', '--hard']);
+    expect(readFileSync(tracked, 'utf8')).toBe('base\n');
+    expect(readFileSync(extra, 'utf8')).toBe('extra\n');
+    const restored = restoreTrash(root, saved[0]?.id ?? '', { force: false, at: new Date() });
+    expect(restored.ok).toBe(true);
+    expect(readFileSync(tracked, 'utf8')).toBe('changed\n');
+    expect(readFileSync(extra, 'utf8')).toBe('extra\n');
+  });
+
+  it('refuses a git restore when an untracked file changed', () => {
+    const root = gitProject();
+    const tracked = path.join(root, 'tracked.txt');
+    const extra = path.join(root, 'extra.txt');
+    writeFileSync(tracked, 'base\n');
+    git(root, ['add', 'tracked.txt']);
+    git(root, ['commit', '-m', 'base']);
+    writeFileSync(tracked, 'changed\n');
+    writeFileSync(extra, 'extra\n');
+    const saved = snapshotTargets(root, [{ path: root, kind: 'git-patch', ruleId: 'SB-GIT-REWRITE' }], 's', new Date());
+    git(root, ['reset', '--hard']);
+    writeFileSync(extra, 'other\n');
+    const blocked = restoreTrash(root, saved[0]?.id ?? '', { force: false, at: new Date() });
+    expect(blocked.ok).toBe(false);
+    if (!blocked.ok) expect(blocked.error).toContain('--force');
+    expect(readFileSync(tracked, 'utf8')).toBe('base\n');
+  });
 });
+
+function gitProject(): string {
+  const root = mkdtempSync(path.join(tmpdir(), 'blackbox-git-'));
+  made.push(root);
+  git(root, ['init', '-b', 'main']);
+  git(root, ['config', 'user.email', 'dev@example.com']);
+  git(root, ['config', 'user.name', 'Dev']);
+  git(root, ['config', 'core.autocrlf', 'false']);
+  return root;
+}
+
+function git(root: string, args: string[]): void {
+  const result = spawnSync('git', args, { cwd: root, encoding: 'utf8', windowsHide: true });
+  expect(result.status, result.stderr).toBe(0);
+}

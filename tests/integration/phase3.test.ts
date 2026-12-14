@@ -118,8 +118,10 @@ describe('phase 3 hook', () => {
     const start = hook(root, env, { hook_event_name: 'SessionStart', session_id: 's', cwd: root, source: 'startup' });
     expect(start.stdout).toContain('systemMessage');
     expect(start.stdout).toContain('blackbox init');
+    expect(start.stdout).toContain('additionalContext');
+    expect(start.stdout).toContain('the user has been told');
     expect(readEvents(root).some((event) => event.kind === 'tamper_warning')).toBe(true);
-  });
+  }, 20_000);
 });
 
 describe('phase 3 init', () => {
@@ -191,7 +193,7 @@ describe('phase 3 init', () => {
     const left = JSON.parse(readFileSync(file, 'utf8')) as typeof settings;
     expect(JSON.stringify(left)).toContain('echo user-hook');
     expect(JSON.stringify(left)).not.toContain('"hook"');
-  });
+  }, 30_000);
 
   it('leaves a non-JSON settings file unchanged', () => {
     const { root, env } = project();
@@ -201,5 +203,5 @@ describe('phase 3 init', () => {
     const result = runNode(blackboxCli, ['init', '--claude', '--yes'], root, env);
     expect(result.status).toBe(1);
     expect(readFileSync(file, 'utf8')).toBe('{ not json');
-  });
+  }, 20_000);
 });

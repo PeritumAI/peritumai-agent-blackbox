@@ -36,7 +36,9 @@ export function captureGit(
   ruleId: string | undefined,
   at: Date,
   settings: BlackBoxSettings,
-): { item?: TrashItem; failed: boolean } {
+  expired?: () => boolean,
+): { item?: TrashItem; failed: boolean; timedOut?: boolean } {
+  if (expired?.()) return { failed: true, timedOut: true };
   const inside = git(root, ['rev-parse', '--is-inside-work-tree']);
   if (inside.missing || !inside.ok) return { failed: true };
   let diff = git(root, ['diff', 'HEAD', '--binary']);
@@ -50,6 +52,7 @@ export function captureGit(
   const untracked: TrashFile[] = [];
   let bytes = diff.bytes.length;
   for (const rel of rels) {
+    if (expired?.()) return { failed: true, timedOut: true };
     if (rel.split(/[/\\]/).includes('.blackbox')) continue;
     try {
       const file = listed(root, rel, settings.snapshotMaxFileBytes);
@@ -60,6 +63,7 @@ export function captureGit(
       return { failed: true };
     }
   }
+  if (expired?.()) return { failed: true, timedOut: true };
   const blob = putBlob(root, diff.bytes);
   const id = freshId(root);
   const item: TrashItem = {

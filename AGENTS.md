@@ -38,7 +38,7 @@ tests/
 
 ## Hard rules
 - A hook call must **never crash the agent's session**: on any internal error → log a `blackbox_error` event if possible, print nothing, exit 0 (fail-open, no decision) — except for rules marked `failClosed: true`, where we deny. Document every fail-open path. Printing `allow` would skip the user's own permission prompt.
-- Hook calls must finish in < 1 s worst case (lock wait max 2 s, then write to `pending/` and allow).
+- Hook calls that do not snapshot finish in < 1 s worst case. A call that snapshots may take up to the snapshot budget (`snapshotBudgetMs`, default 4 s, at most 7 s). Lock wait max 2 s, then write to `pending/` and allow.
 - Never write secrets to disk unmasked. Masking happens before hashing and writing.
 - Never send anything over the network. No telemetry.
 - Never modify files outside `.blackbox/` and the agent config files that `init`/`uninstall` manage (and only after showing the diff and asking, unless `--yes`).

@@ -47,6 +47,15 @@ describe('loadConfig', () => {
     expect(loaded.settings.maxOutputChars).toBe(bundled.defaults.maxOutputChars);
   });
 
+  it('caps the snapshot budget at 7 seconds', () => {
+    const root = scratch();
+    const user = path.join(root, 'user.json');
+    writeFileSync(user, JSON.stringify({ snapshotBudgetMs: 20000 }));
+    const loaded = loadConfig({ projectRoot: root, userConfigFile: user });
+    expect(loaded.settings.snapshotBudgetMs).toBe(7000);
+    expect(bundled.defaults.snapshotBudgetMs).toBe(4000);
+  });
+
   it('reads a defaults wrapper and skips a field that is not a number', () => {
     const root = scratch();
     const user = path.join(root, 'user.json');

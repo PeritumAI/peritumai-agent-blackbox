@@ -1,4 +1,4 @@
-export type StatusName = 'recorded' | 'allowed' | 'snapshot' | 'asked' | 'blocked' | 'error' | 'tamper';
+export type StatusName = 'recorded' | 'allowed' | 'snapshot' | 'asked' | 'blocked' | 'error' | 'recovered' | 'tamper';
 export type TermColor = 'dim' | 'cyan' | 'yellow' | 'redBold' | 'magenta';
 
 const CODES: Record<TermColor, string> = {
@@ -16,6 +16,7 @@ const COLOR_OF: Record<StatusName, TermColor> = {
   asked: 'yellow',
   blocked: 'redBold',
   error: 'magenta',
+  recovered: 'dim',
   tamper: 'redBold',
 };
 
@@ -26,6 +27,7 @@ const SYMBOLS: Record<StatusName, { utf: string; ascii: string }> = {
   asked: { utf: '◐', ascii: '?' },
   blocked: { utf: '■', ascii: 'x' },
   error: { utf: '!', ascii: '!' },
+  recovered: { utf: '·', ascii: '.' },
   tamper: { utf: '⚠', ascii: '!!' },
 };
 
@@ -36,6 +38,7 @@ const LABELS: Record<StatusName, string> = {
   asked: 'ASKED',
   blocked: 'BLOCKED',
   error: 'ERROR',
+  recovered: 'RECOVERED',
   tamper: 'TAMPER',
 };
 

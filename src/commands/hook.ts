@@ -48,28 +48,34 @@ function storeFor(agent: string, raw: unknown, io: Io): string {
   return claudeProjectDir(agent, io.env) ?? workspaceRoot(raw) ?? projectRoot(io.cwd);
 }
 
-function withMessage(stdout: string, message: string | undefined): string {
+const AGENT_NOTE = 'Black Box: hook settings changed since init; the user has been told.';
+
+function withMessage(stdout: string, message: string | undefined, sessionStart: boolean): string {
   if (!message) return stdout;
+  const agent = sessionStart
+    ? { hookSpecificOutput: { hookEventName: 'SessionStart', additionalContext: AGENT_NOTE } }
+    : {};
   const trimmed = stdout.trim();
-  if (trimmed.length === 0) return `${JSON.stringify({ systemMessage: message })}\n`;
+  if (trimmed.length === 0) return `${JSON.stringify({ systemMessage: message, ...agent })}\n`;
   try {
     const parsed = JSON.parse(trimmed) as Record<string, unknown>;
     if (typeof parsed === 'object' && parsed !== null) {
       parsed.systemMessage = message;
+      if (sessionStart) parsed.hookSpecificOutput = agent.hookSpecificOutput;
       return `${JSON.stringify(parsed)}\n`;
     }
   } catch {
     // The decision text stays. The warning is a separate JSON object.
   }
-  return `${JSON.stringify({ systemMessage: message })}\n${stdout}`;
+  return `${JSON.stringify({ systemMessage: message, ...agent })}\n${stdout}`;
 }
 
-function tamperDrafts(root: string, drafts: EventDraft[]): { drafts: EventDraft[]; message?: string } {
+function tamperDrafts(root: string, drafts: EventDraft[]): { drafts: EventDraft[]; message?: string; session: boolean } {
   const session = drafts.some((draft) => draft.hookEvent === 'SessionStart' || draft.hookEvent === 'sessionStart');
   const seq = (readHead(root)?.seq ?? 0) + 1;
-  if (!session && seq % 50 !== 0) return { drafts };
+  if (!session && seq % 50 !== 0) return { drafts, session };
   const files = mismatchedHooks(root);
-  if (files.length === 0) return { drafts };
+  if (files.length === 0) return { drafts, session };
   const reason = files.map((file) => tamperText(file)).join(' ');
   const warning: EventDraft = {
     v: 1,
@@ -79,7 +85,7 @@ function tamperDrafts(root: string, drafts: EventDraft[]): { drafts: EventDraft[
     kind: 'tamper_warning',
     reason,
   };
-  return { drafts: [warning, ...drafts], message: tamperText(files[0] ?? '') };
+  return { drafts: [warning, ...drafts], message: tamperText(files[0] ?? ''), session };
 }
 
 /**
@@ -87,6 +93,7 @@ function tamperDrafts(root: string, drafts: EventDraft[]): { drafts: EventDraft[
  * Exit 0 and no decision JSON on an internal error, unless a fail-closed rule had already matched.
  */
 export async function runHook(agent: string, io: Io): Promise<number> {
+  const startedAt = Date.now();
   if (agent !== 'claude' && agent !== 'cursor') return 0;
   let store = storeFor(agent, undefined, io);
   const held: Held = {};
@@ -104,10 +111,10 @@ export async function runHook(agent: string, io: Io): Promise<number> {
     } catch {
       // A purge failure must not drop the event.
     }
-    const acted = act(agent, event, store, now(), held);
+    const acted = act(agent, event, store, now(), held, { startedAt });
     const recorded = tamperDrafts(store, acted.drafts);
     appendEvents(recorded.drafts, { root: store });
-    const stdout = withMessage(acted.stdout, recorded.message);
+    const stdout = withMessage(acted.stdout, recorded.message, recorded.session);
     if (stdout.length > 0) io.stdout.write(stdout);
     return acted.exitCode;
   } catch {

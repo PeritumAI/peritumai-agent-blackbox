@@ -7,7 +7,7 @@ const PAGES: Record<string, string> = {
 ${LIMITS}
 
 Commands:
-  blackbox init [--claude] [--cursor] [--user] [--yes] [--strict]
+  blackbox init [--claude] [--cursor] [--user] [--yes] [--strict] [--force]
   blackbox hook <agent> [event]
   blackbox log [--session id] [--since 2h] [--only blocked,asked,snapshot,error] [--json]
   blackbox verify [--quiet]
@@ -21,7 +21,7 @@ Commands:
 Options:
   --help      Show help
   --version   Show the version`,
-  init: `Usage: blackbox init [--claude] [--cursor] [--user] [--yes] [--strict]
+  init: `Usage: blackbox init [--claude] [--cursor] [--user] [--yes] [--strict] [--force]
 
 Add hooks so Black Box can record what the agent does and stop the most dangerous commands. Nothing leaves this computer.
 
@@ -29,7 +29,8 @@ Add hooks so Black Box can record what the agent does and stop the most dangerou
   --cursor   Cursor
   --user     User settings instead of the project
   --yes      Apply without asking
-  --strict   Sync Claude hooks: onFailure block. Cursor: failClosed true. The default omits both.`,
+  --strict   Sync Claude hooks: onFailure block. Cursor: failClosed true. The default omits both.
+  --force    Install even when Claude Code is older than 2.1.139`,
   hook: `Usage: blackbox hook <agent> [event]
 
 Called by the agent. Not interactive. Prints a decision only when one is needed.`,

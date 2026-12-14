@@ -12,6 +12,7 @@ Brand: shared PeritumAI system (`design/DESIGN-SYSTEM.md`, `design/tokens.css`).
   | Asked | `◐` | `?` | yellow |
   | Blocked | `■` | `x` | red bold |
   | Error | `!` | `!` | magenta |
+  | Recovered | `·` | `.` | dim |
   | Tamper warning | `⚠` | `!!` | red bold |
 - Header line for commands: `PeritumAI Black Box · <project> · <n> events · chain ✓` (cyan "PeritumAI", rest default).
 - Timeline row: `14:02:11  ■ BLOCKED  Bash  rm -rf ../shared-assets   SB-RM-OUTSIDE` (time dim, status padded to 9, tool padded to 6, command truncated to terminal width − 30, rule id dim).

@@ -1,6 +1,8 @@
 import { closeSync, fstatSync, openSync, readFileSync, readSync } from 'node:fs';
 import path from 'node:path';
-import { isBlackBoxHook } from '@peritumai/seatbelt';
+import { claudeCodeVersion, isBlackBoxHook } from '@peritumai/seatbelt';
+import { CLAUDE_HOOKS } from '../agents/claude-install.js';
+import { claudeVersionLine } from '../agents/claude-note.js';
 import { eventHash, readHead } from '../core/chain.js';
 import type { BlackBoxEvent } from '../core/events.js';
 import { mismatchedHooks, readFingerprints } from '../core/fingerprint.js';
@@ -11,24 +13,35 @@ import { readTrash } from '../core/trash-store.js';
 import { readEvents } from '../core/verify.js';
 import type { Io } from '../io.js';
 
-function installed(file: string): boolean {
+function ours(group: unknown): boolean {
+  if (isBlackBoxHook(group)) return true;
+  if (typeof group === 'object' && group !== null && Array.isArray((group as { hooks?: unknown }).hooks)) {
+    return (group as { hooks: unknown[] }).hooks.some((hook) => isBlackBoxHook(hook));
+  }
+  return false;
+}
+
+function coverage(file: string): { any: boolean; missing: string[] } {
+  const expected = CLAUDE_HOOKS.map((spec) => spec.name);
+  const present = new Set<string>();
   try {
     const parsed = JSON.parse(readFileSync(file, 'utf8')) as { hooks?: unknown };
     const hooks = parsed.hooks;
-    if (typeof hooks !== 'object' || hooks === null) return false;
-    for (const list of Object.values(hooks)) {
-      if (!Array.isArray(list)) continue;
-      for (const group of list) {
-        if (isBlackBoxHook(group)) return true;
-        if (typeof group === 'object' && group !== null && Array.isArray((group as { hooks?: unknown }).hooks)) {
-          if ((group as { hooks: unknown[] }).hooks.some((hook) => isBlackBoxHook(hook))) return true;
-        }
-      }
+    if (typeof hooks !== 'object' || hooks === null) return { any: false, missing: expected };
+    for (const [name, list] of Object.entries(hooks)) {
+      if (!Array.isArray(list) || !list.some((group) => ours(group))) continue;
+      present.add(name);
     }
-    return false;
   } catch {
-    return false;
+    return { any: false, missing: expected };
   }
+  return { any: present.size > 0, missing: expected.filter((name) => !present.has(name)) };
+}
+
+function fingerprintText(root: string): string {
+  const fingerprints = readFingerprints(root);
+  if (fingerprints.length === 0) return 'none';
+  return mismatchedHooks(root).length === 0 ? 'matches' : 'changed';
 }
 
 function tailText(file: string): string {
@@ -94,22 +107,31 @@ function tailStatus(root: string): string {
   return `ok (last ${window.length})`;
 }
 
-/** Hooks, fingerprint, log, chain tail, trash, and the last event time. */
-export function runStatus(io: Io): number {
+/** Hooks, Claude Code version, fingerprint, log, chain tail, trash, and the last event time. */
+export async function runStatus(io: Io, versionDeps?: Parameters<typeof claudeCodeVersion>[0]): Promise<number> {
   const root = projectRoot(io.cwd);
   const file = path.join(root, '.claude', 'settings.json');
-  const hooks = installed(file) ? 'installed' : 'not installed';
-  const fingerprints = readFingerprints(root);
-  const bad = mismatchedHooks(root);
-  const fingerprint = fingerprints.length === 0 ? 'none' : bad.length === 0 ? 'matches' : 'changed';
+  const found = coverage(file);
+  let hooks = 'installed';
+  let fingerprint = fingerprintText(root);
+  let exit = 0;
+  if (!found.any) {
+    hooks = 'not installed';
+    fingerprint = 'n/a';
+  } else if (found.missing.length > 0) {
+    hooks = `incomplete (missing: ${found.missing.join(', ')})`;
+    exit = 1;
+  }
+  const version = await claudeCodeVersion(versionDeps);
   const events = readEvents(root);
   const trash = readTrash(root);
   const last = events.at(-1)?.ts ?? 'none';
   io.stdout.write(`hooks: ${hooks}\n`);
+  io.stdout.write(`${claudeVersionLine(version)}\n`);
   io.stdout.write(`fingerprint: ${fingerprint}\n`);
   io.stdout.write(`events: ${events.length}\n`);
   io.stdout.write(`chain: ${tailStatus(root)}\n`);
   io.stdout.write(`trash: ${trash.length} items, ${trashBytes(root)} bytes\n`);
   io.stdout.write(`last event: ${last}\n`);
-  return 0;
+  return exit;
 }

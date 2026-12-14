@@ -27,7 +27,7 @@ function spec(name: string, flags: Record<string, FlagKind>, min: number, max: n
 }
 
 const tree: Spec[] = [
-  spec('init', { claude: 'bool', cursor: 'bool', user: 'bool', yes: 'bool', strict: 'bool' }, 0, 0),
+  spec('init', { claude: 'bool', cursor: 'bool', user: 'bool', yes: 'bool', strict: 'bool', force: 'bool' }, 0, 0),
   spec('hook', {}, 1, 2),
   spec('log', { session: 'value', since: 'value', only: 'value', json: 'bool' }, 0, 0),
   spec('verify', { quiet: 'bool' }, 0, 0),

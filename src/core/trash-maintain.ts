@@ -1,10 +1,11 @@
-import { lstatSync, mkdirSync, readFileSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { lstatSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { appendEvents } from './chain.js';
 import { loadConfig } from './config.js';
 import { trashDir } from './paths.js';
 import { applyGit } from './trash-git.js';
-import { blobFile, ensureTrash, readBlob, readTrash, writeTrash, type TrashFile, type TrashItem } from './trash-store.js';
+import { ensureTrash, readBlob, readTrash, writeTrash, type TrashFile, type TrashItem } from './trash-store.js';
 
 function place(original: string, project: string, to: string | undefined): string {
   if (!to) return original;
@@ -46,20 +47,36 @@ function filesOf(item: TrashItem): TrashFile[] {
   return [...(item.files ?? []), ...(item.untracked ?? [])];
 }
 
+function sameBytes(dest: string, sha: string): boolean {
+  try {
+    if (!lstatSync(dest).isFile()) return false;
+    return createHash('sha256').update(readFileSync(dest)).digest('hex') === sha;
+  } catch {
+    return false;
+  }
+}
+
 export function restoreTrash(root: string, id: string, opts: { to?: string; force: boolean; at: Date }): { ok: true } | { ok: false; error: string } {
   const item = readTrash(root).find((row) => row.id === id);
   if (!item) return { ok: false, error: `no trash item ${id}` };
   if (item.skipped) return { ok: false, error: `${id} was skipped (${item.skipped}) and has nothing to restore` };
-  const dests: { dest: string; file?: TrashFile; sha?: string }[] = [];
-  if (item.kind === 'file' && item.sha256) dests.push({ dest: place(item.originalPath, root, opts.to), sha: item.sha256 });
-  for (const file of filesOf(item)) {
+  const dests: { dest: string; file?: TrashFile; sha?: string; untracked: boolean }[] = [];
+  if (item.kind === 'file' && item.sha256) dests.push({ dest: place(item.originalPath, root, opts.to), sha: item.sha256, untracked: false });
+  for (const file of item.files ?? []) {
     if (file.skipped || (!file.sha256 && !file.link)) continue;
-    dests.push({ dest: place(file.path, root, opts.to), file, ...(file.sha256 ? { sha: file.sha256 } : {}) });
+    dests.push({ dest: place(file.path, root, opts.to), file, ...(file.sha256 ? { sha: file.sha256 } : {}), untracked: false });
+  }
+  for (const file of item.untracked ?? []) {
+    if (file.skipped || (!file.sha256 && !file.link)) continue;
+    dests.push({ dest: place(file.path, root, opts.to), file, ...(file.sha256 ? { sha: file.sha256 } : {}), untracked: true });
   }
   for (const row of dests) {
-    if (occupied(row.dest) && !opts.force) return { ok: false, error: `${row.dest} already exists. Pass --force to overwrite.` };
+    if (!occupied(row.dest) || opts.force) continue;
+    if (row.untracked && row.sha && sameBytes(row.dest, row.sha)) continue;
+    return { ok: false, error: `${row.dest} already exists. Pass --force to overwrite.` };
   }
   for (const row of dests) {
+    if (row.untracked && row.sha && sameBytes(row.dest, row.sha)) continue;
     if (row.file?.link) {
       const error = writeLink(row.dest, row.file.link, opts.force);
       if (error) return { ok: false, error };
@@ -100,27 +117,32 @@ export function purgeTrash(root: string, at: Date, olderMs: number, maxBytes: nu
     drop.add(item.id);
     used -= weight(item);
   }
-  if (drop.size === 0) return 0;
   const kept = items.filter((item) => !drop.has(item.id));
-  const live = new Set(kept.flatMap((item) => shas(item)));
-  for (const item of items) {
-    if (!drop.has(item.id)) continue;
-    for (const sha of shas(item)) {
-      if (live.has(sha)) continue;
-      try {
-        unlinkSync(blobFile(root, sha));
-      } catch {
-        // The blob was already removed.
-      }
-    }
-    try {
-      unlinkSync(path.join(trashDir(root), 'patches', `${item.id}.patch`));
-    } catch {
-      // This item had no patch file.
-    }
-  }
+  sweepUnreferenced(root, new Set(kept.flatMap((item) => shas(item))), new Set(kept.map((item) => item.id)));
+  if (drop.size === 0) return 0;
   writeTrash(root, kept);
   return drop.size;
+}
+
+function sweepUnreferenced(root: string, liveBlobs: Set<string>, liveIds: Set<string>): void {
+  for (const folder of ['blobs', 'patches'] as const) {
+    const dir = path.join(trashDir(root), folder);
+    let names: string[] = [];
+    try {
+      names = readdirSync(dir);
+    } catch {
+      continue;
+    }
+    for (const name of names) {
+      const keep = folder === 'blobs' ? liveBlobs.has(name) : liveIds.has(name.replace(/\.patch$/, ''));
+      if (keep) continue;
+      try {
+        unlinkSync(path.join(dir, name));
+      } catch {
+        // The file was already removed.
+      }
+    }
+  }
 }
 
 export function maybePurge(root: string, at = new Date()): void {

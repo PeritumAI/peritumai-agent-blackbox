@@ -16,7 +16,7 @@ flowchart LR
   M --> L[Lock → append in arrival order → unlock]
   L --> O[Deny or ask JSON, or empty stdout]
 ```
-- Hook body: median under 80 ms on a 10,000-event log (in process: `decide`, `maskDeep`, the lock, the append, a small snapshot). Report the spawned-process median and p95 beside it. Do not promise that process is under 80 ms. The hook returns inside 1 s. Do not retry a compile cache. On Claude Code, recording-only hooks are `"async": true`, so the agent waits only on `PreToolUse`, `PreSkillShellCommand`, `SessionStart` and `SessionEnd`.
+- Hook body: median under 80 ms on a 10,000-event log (in process: `decide`, `maskDeep`, the lock, the append, a small snapshot). Report the spawned-process median and p95 beside it. Do not promise that process is under 80 ms. A hook call without a snapshot returns inside 1 s. A call that snapshots may take up to the snapshot budget (default 4 s, at most 7 s). Do not retry a compile cache. On Claude Code, recording-only hooks are `"async": true`, so the agent waits only on `PreToolUse`, `PreSkillShellCommand`, `SessionStart` and `SessionEnd`.
 - `seq` is arrival order. Do not sort the chain by `ts`. `ts` is when the hook process started. `log` and the report follow `seq`.
 - Read config once per call (small JSON); no scanning of the whole log (chain head is kept in `.blackbox/log/HEAD`).
 - If the lock can't be taken within 2 s → write the event to `.blackbox/pending/<ts>-<pid>.json`, print nothing, exit 0. The next successful call drains `pending/` first (that queue only, sorted by ts).

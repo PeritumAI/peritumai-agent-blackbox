@@ -1,6 +1,6 @@
 import { agents, currentBranch, decide, loadRules, type AgentEvent, type Decision, type RuleSet } from '@peritumai/seatbelt';
 import type { EventDraft } from '../core/events.js';
-import { snapshotTargets, type Saved } from '../core/trash.js';
+import { snapshotTargets, type Saved, type SnapshotIO } from '../core/trash.js';
 import { toDraft } from './bridge.js';
 
 const DECIDE = new Set(['PreToolUse', 'PreSkillShellCommand']);
@@ -24,12 +24,12 @@ function hookName(event: AgentEvent): string {
 }
 
 function savedLine(shot: Saved): string {
-  if (shot.skipped) return `Black Box skipped ${shot.path}: too-large.`;
+  if (shot.skipped) return `Black Box skipped ${shot.path}: ${shot.skipped}.`;
   return `Black Box saved ${shot.path} to the 7-day trash (${shot.id}).`;
 }
 
 /** Decide and snapshot Claude pre-tool events. Every other event is recorded with no stdout. */
-export function act(agent: string, event: AgentEvent, root: string, at: Date, held?: Held): Acted {
+export function act(agent: string, event: AgentEvent, root: string, at: Date, held?: Held, shot?: SnapshotIO): Acted {
   const draft = toDraft(event, at);
   const name = hookName(event);
   if (agent !== 'claude' || !DECIDE.has(name)) return { drafts: [draft], stdout: '', exitCode: 0 };
@@ -43,7 +43,7 @@ export function act(agent: string, event: AgentEvent, root: string, at: Date, he
   }
   let shots: Saved[] = [];
   if (decision.snapshotTargets.length > 0 && decision.decision !== 'deny') {
-    shots = snapshotTargets(root, decision.snapshotTargets, event.sessionId, at);
+    shots = snapshotTargets(root, decision.snapshotTargets, event.sessionId, at, shot);
     if (shots.some((item) => item.failed)) decision = decide(event, rules, { ...ctx, snapshotFailed: true });
   }
   if (held) held.decision = decision;
@@ -56,7 +56,7 @@ export function act(agent: string, event: AgentEvent, root: string, at: Date, he
     ...(ids.length > 0 ? { snapshotIds: ids } : {}),
   };
   const snapshots: EventDraft[] = shots
-    .filter((item) => item.id.length > 0)
+    .filter((item) => item.id.length > 0 || item.skipped === 'time-budget')
     .map((item) => ({
       v: 1,
       agent: draft.agent,
@@ -67,7 +67,7 @@ export function act(agent: string, event: AgentEvent, root: string, at: Date, he
       ...(draft.tool ? { tool: draft.tool } : {}),
       ...(decision.ruleIds[0] ? { ruleId: decision.ruleIds[0] } : {}),
       reason: savedLine(item),
-      snapshotIds: [item.id],
+      ...(item.id.length > 0 ? { snapshotIds: [item.id] } : {}),
       input: { path: item.path, ...(item.sha256 ? { sha256: item.sha256 } : {}), ...(item.skipped ? { skipped: item.skipped } : {}) },
     }));
   const response = agents.claude.respond(decision, event);

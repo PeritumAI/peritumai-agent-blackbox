@@ -28,8 +28,14 @@ function record(value: unknown): Record<string, unknown> | undefined {
   return undefined;
 }
 
+function recovered(reason: string | undefined): boolean {
+  if (!reason) return false;
+  return reason === 'stale lock broken' || reason === 'HEAD rebuilt' || reason.startsWith('torn line moved');
+}
+
 export function statusOf(event: BlackBoxEvent): StatusName {
   if (event.kind === 'tamper_warning') return 'tamper';
+  if (event.kind === 'blackbox_error' && recovered(event.reason)) return 'recovered';
   if (event.kind === 'blackbox_error') return 'error';
   if (event.decision === 'deny') return 'blocked';
   if (event.decision === 'ask') return 'asked';

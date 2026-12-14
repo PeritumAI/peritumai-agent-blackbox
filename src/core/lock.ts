@@ -1,3 +1,4 @@
+import { spawnSync } from 'node:child_process';
 import { closeSync, fsyncSync, openSync, readFileSync, statSync, unlinkSync, writeSync } from 'node:fs';
 import { errorCode, ensureStore, privateFile, sleepMs } from './files.js';
 import { lockPath } from './paths.js';
@@ -8,8 +9,8 @@ export interface LockInfo {
 
 /**
  * Exclusive lock via `open` with `wx`. Waits up to `waitMs` (wall clock) with 10–50 ms jitter.
- * A lock older than `staleMs` on the injected clock is removed. Timeout returns `{ ok: false }`
- * and does not run `fn`.
+ * A lock older than `staleMs` on the injected clock is removed. A lock whose pid is not
+ * running is removed at once. Timeout returns `{ ok: false }` and does not run `fn`.
  */
 export function withLock<T>(
   fn: (info: LockInfo) => T,
@@ -25,7 +26,7 @@ export function withLock<T>(
       fd = openSync(file, 'wx', 0o600);
     } catch (error) {
       if (errorCode(error) !== 'EEXIST') throw error;
-      if (isStale(file, opts.now(), opts.staleMs)) {
+      if (holderGone(file) || isStale(file, opts.now(), opts.staleMs)) {
         try {
           unlinkSync(file);
           brokeStale = true;
@@ -55,6 +56,56 @@ export function withLock<T>(
         // The lock file is already gone.
       }
     }
+  }
+}
+
+/**
+ * `process.kill(pid, 0)` throws ESRCH when that process is gone.
+ * A file with no finished pid line is still being written, so the age rule decides.
+ * On Windows that ESRCH is sometimes wrong for a live process, so tasklist confirms it.
+ * The pid is read again afterwards: a new holder may have replaced the file during the check.
+ */
+function holderGone(file: string): boolean {
+  const pid = finishedPid(file);
+  if (pid === undefined || !pidGone(pid)) return false;
+  return finishedPid(file) === pid;
+}
+
+function finishedPid(file: string): number | undefined {
+  try {
+    const text = readFileSync(file, 'utf8');
+    const newline = text.indexOf('\n');
+    if (newline <= 0) return undefined;
+    const pid = Number(text.slice(0, newline).trim());
+    if (!Number.isInteger(pid) || pid <= 0) return undefined;
+    return pid;
+  } catch {
+    return undefined;
+  }
+}
+
+function pidGone(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return false;
+  } catch (error) {
+    if (errorCode(error) !== 'ESRCH') return false;
+    if (process.platform === 'win32' && windowsStillRunning(pid)) return false;
+    return true;
+  }
+}
+
+function windowsStillRunning(pid: number): boolean {
+  try {
+    const result = spawnSync('tasklist', ['/FI', `PID eq ${pid}`, '/FO', 'CSV', '/NH'], {
+      windowsHide: true,
+      timeout: 2000,
+      encoding: 'utf8',
+    });
+    if (result.error || result.status !== 0) return true;
+    return `${result.stdout ?? ''}`.includes(`"${pid}"`);
+  } catch {
+    return true;
   }
 }
 

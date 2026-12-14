@@ -6,6 +6,7 @@
     "snapshotMaxFileBytes": 52428800,
     "snapshotMaxDirFiles": 20000,
     "snapshotMaxDirBytes": 524288000,
+    "snapshotBudgetMs": 4000,
     "lockWaitMs": 2000,
     "staleLockMs": 10000,
     "maxInputChars": 4000,
