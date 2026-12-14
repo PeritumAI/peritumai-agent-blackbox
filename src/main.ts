@@ -3,6 +3,7 @@ import { runAnchor } from './commands/anchor.js';
 import { runHook } from './commands/hook.js';
 import { runInit } from './commands/init.js';
 import { runLog } from './commands/log.js';
+import { runReport } from './commands/report.js';
 import { listRules, testRules } from './commands/rules.js';
 import { runStatus } from './commands/status.js';
 import { runTrash } from './commands/trash.js';
@@ -41,6 +42,7 @@ function dispatch(argv: string[], io: Io): number | Promise<number> {
   if (name === 'rules test') return testRules(parsed, io);
   if (parsed.command[0] === 'hook') return runHook(parsed.positionals[0] ?? '', io);
   if (parsed.command[0] === 'log') return runLog(parsed, io);
+  if (parsed.command[0] === 'report') return runReport(parsed, io);
   if (parsed.command[0] === 'verify') return runVerify(parsed, io);
   if (parsed.command[0] === 'anchor') return runAnchor(io);
   if (parsed.command[0] === 'init') return runInit(parsed, io);

@@ -39,10 +39,10 @@ describe('main', () => {
     }
   });
 
-  it('says a later command is not available yet', async () => {
-    const result = await run(['report']);
-    expect(result.code).toBe(1);
-    expect(result.stderr).toMatch(/not available yet/);
-    expect(result.stdout).toBe('');
+  it('offers the incident report', async () => {
+    const result = await run(['report', '--help']);
+    expect(result.code).toBe(0);
+    expect(result.stdout).toContain('incident report');
+    expect(result.stderr).not.toContain('not available');
   });
 });
