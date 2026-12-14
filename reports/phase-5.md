@@ -64,3 +64,17 @@ Do this in a new git repo under `%TEMP%`, not in this repository.
 6. Should a single file over 50 MB be labelled `NOT SAVED`? Recommend no. That skip still allows the tool and writes an index row. `NOT SAVED` stays the time limit and a folder that was not copied.
 
 Next: owner hand-try, then the publish steps in `docs/PUBLISH.md` when you say so.
+
+## Review fixes
+
+A file over the copy cap is a failed snapshot: Black Box asks, writes a `NOT SAVED` row, and writes no trash index row. Every failed snapshot gets that row. The reason is "too large", "too many files", "over the size limit", "over the time limit", or "git not available". A folder that skips one oversized file inside it is still a snapshot. The parallel test drains `pending/` with one more hook call and expects seq 1–21. The limits sentence now covers files and folders, and the README links `https://cursor.com/docs/hooks`.
+
+Tests: 103 passed, three times. Bench (10,000-event log, 21 samples, one 5,000-file snapshot):
+
+- in-process append median 21.7 ms
+- spawned `hook claude` PreToolUse median 171.4 ms, p95 369.0 ms
+- PostToolUse median 167.3 ms, p95 201.9 ms
+- spawned PreToolUse `rm -rf src` with 200 files: median 452.5 ms, p95 628.4 ms
+- spawned PreToolUse `rm -rf big` with 5,000 files: 3710.4 ms, done (the copy finished)
+
+Commit: `4fe3648`. `npm ls --omit=dev` is `@peritumai/seatbelt@1.0.0` only. `npm pack --dry-run`: 7 files, 43.3 kB packed.
