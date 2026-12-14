@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest';
 import pkg from '../../package.json' with { type: 'json' };
 
 describe('package.json', () => {
-  it('has one runtime dependency, Seatbelt, on an exact file path', () => {
-    expect(pkg.dependencies).toEqual({ '@peritumai/seatbelt': 'file:../peritumai-agent-seatbelt' });
+  it('has one runtime dependency, Seatbelt, pinned to its exact published version', () => {
+    expect(pkg.dependencies).toEqual({ '@peritumai/seatbelt': '1.0.0' });
   });
 
   it('pins the dev dependencies from the phase 0 answers', () => {
