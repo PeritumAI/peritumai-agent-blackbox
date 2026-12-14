@@ -46,7 +46,8 @@ export function readFingerprints(root: string): Fingerprint[] {
 export function writeFingerprints(root: string, items: Fingerprint[]): void {
   ensureStore(root);
   const current = readConfig(root);
-  current.installedHooks = items;
+  const kept = readFingerprints(root).filter((item) => !items.some((next) => next.file === item.file));
+  current.installedHooks = [...kept, ...items];
   const file = configPath(root);
   writeFileSync(file, `${JSON.stringify(current, null, 2)}\n`, { mode: 0o600 });
 }

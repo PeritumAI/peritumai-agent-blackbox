@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { lstatSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { appendEvents } from './chain.js';
+import { restoreReverse } from './reverse-edit.js';
 import { loadConfig } from './config.js';
 import { trashDir } from './paths.js';
 import { applyGit } from './trash-git.js';
@@ -60,6 +61,15 @@ export function restoreTrash(root: string, id: string, opts: { to?: string; forc
   const item = readTrash(root).find((row) => row.id === id);
   if (!item) return { ok: false, error: `no trash item ${id}` };
   if (item.skipped) return { ok: false, error: `${id} was skipped (${item.skipped}) and has nothing to restore` };
+  if (item.kind === 'reverse-edit') {
+    const reversed = restoreReverse(root, item, opts);
+    if (!reversed.ok) return reversed;
+    appendEvents(
+      [{ v: 1, ts: opts.at.toISOString(), agent: 'claude-code', sessionId: item.sessionId, cwd: root, kind: 'restore', reason: `restored ${id}`, snapshotIds: [id] }],
+      { root },
+    );
+    return { ok: true };
+  }
   const dests: { dest: string; file?: TrashFile; sha?: string; untracked: boolean }[] = [];
   if (item.kind === 'file' && item.sha256) dests.push({ dest: place(item.originalPath, root, opts.to), sha: item.sha256, untracked: false });
   for (const file of item.files ?? []) {

@@ -1,0 +1,37 @@
+# Same Seatbelt pin as ci.yml. Expected to fail until @peritumai/seatbelt@1.0.0 is published.
+# Tag push runs tests, packs the tarball, and opens a GitHub Release. npm publish stays commented out.
+
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+      - run: npm pkg set dependencies.@peritumai/seatbelt=1.0.0
+      - run: npm install
+      - run: npm run lint
+      - run: npm test
+      - run: npm pack
+      - name: Checksums
+        run: sha256sum ./*.tgz > SHA256SUMS
+      - name: GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "${GITHUB_REF_NAME}" ./*.tgz SHA256SUMS --title "${GITHUB_REF_NAME}" --notes "Tarball and SHA256SUMS. npm publish is a separate owner step."
+      # The owner publishes. Leave this commented until the repository is public.
+      # - run: npm publish --access public --provenance
+      #   env:
+      #     NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}

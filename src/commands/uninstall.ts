@@ -2,6 +2,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { planClaudeRemoval } from '../agents/claude-install.js';
+import { cursorHooksFile, planCursorRemoval } from '../agents/cursor-install.js';
 import type { ParsedArgs } from '../args.js';
 import { errorCode } from '../core/files.js';
 import { projectRoot } from '../core/paths.js';
@@ -46,12 +47,12 @@ function applyFile(file: string, before: string, after: string, io: Io, yes: boo
 export function runUninstall(parsed: ParsedArgs, io: Io): number {
   const root = projectRoot(io.cwd);
   const yes = parsed.flags.yes === true;
-  const files = [settingsFile(root), userSettings(io.env)];
+  const files = [settingsFile(root), userSettings(io.env), cursorHooksFile(root, false, io.env), cursorHooksFile(root, true, io.env)];
   let changed = false;
   for (const file of files) {
     const current = readText(file);
     if (current.length === 0) continue;
-    const plan = planClaudeRemoval(current);
+    const plan = file.endsWith(`${path.sep}.cursor${path.sep}hooks.json`) ? planCursorRemoval(current) : planClaudeRemoval(current);
     if (!plan.ok) {
       io.stderr.write(`${plan.error}\n`);
       return 1;

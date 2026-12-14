@@ -1,5 +1,6 @@
 import { agents } from '@peritumai/seatbelt';
 import { act, denyIfClosed, type Held } from '../agents/act.js';
+import { actCursor } from '../agents/cursor-hook.js';
 import { appendEvents, readHead } from '../core/chain.js';
 import { now } from '../core/clock.js';
 import type { BlackBoxAgent, EventDraft } from '../core/events.js';
@@ -50,8 +51,11 @@ function storeFor(agent: string, raw: unknown, io: Io): string {
 
 const AGENT_NOTE = 'Black Box: hook settings changed since init; the user has been told.';
 
-function withMessage(stdout: string, message: string | undefined, sessionStart: boolean): string {
+function withMessage(stdout: string, message: string | undefined, sessionStart: boolean, agentName: string): string {
   if (!message) return stdout;
+  if (agentName === 'cursor' && sessionStart) {
+    return `${JSON.stringify({ additional_context: message, user_message: message })}\n`;
+  }
   const agent = sessionStart
     ? { hookSpecificOutput: { hookEventName: 'SessionStart', additionalContext: AGENT_NOTE } }
     : {};
@@ -111,10 +115,12 @@ export async function runHook(agent: string, io: Io): Promise<number> {
     } catch {
       // A purge failure must not drop the event.
     }
-    const acted = act(agent, event, store, now(), held, { startedAt });
+    const acted = agent === 'cursor'
+      ? actCursor(event, store, now(), held, { startedAt })
+      : act(agent, event, store, now(), held, { startedAt });
     const recorded = tamperDrafts(store, acted.drafts);
     appendEvents(recorded.drafts, { root: store });
-    const stdout = withMessage(acted.stdout, recorded.message, recorded.session);
+    const stdout = withMessage(acted.stdout, recorded.message, recorded.session, agent);
     if (stdout.length > 0) io.stdout.write(stdout);
     return acted.exitCode;
   } catch {

@@ -2,6 +2,7 @@ import { closeSync, fstatSync, openSync, readFileSync, readSync } from 'node:fs'
 import path from 'node:path';
 import { claudeCodeVersion, isBlackBoxHook } from '@peritumai/seatbelt';
 import { CLAUDE_HOOKS } from '../agents/claude-install.js';
+import { CURSOR_HOOKS } from '../agents/cursor-install.js';
 import { claudeVersionLine } from '../agents/claude-note.js';
 import { eventHash, readHead } from '../core/chain.js';
 import type { BlackBoxEvent } from '../core/events.js';
@@ -21,8 +22,7 @@ function ours(group: unknown): boolean {
   return false;
 }
 
-function coverage(file: string): { any: boolean; missing: string[] } {
-  const expected = CLAUDE_HOOKS.map((spec) => spec.name);
+function coverage(file: string, expected: string[]): { any: boolean; missing: string[] } {
   const present = new Set<string>();
   try {
     const parsed = JSON.parse(readFileSync(file, 'utf8')) as { hooks?: unknown };
@@ -110,17 +110,29 @@ function tailStatus(root: string): string {
 /** Hooks, Claude Code version, fingerprint, log, chain tail, trash, and the last event time. */
 export async function runStatus(io: Io, versionDeps?: Parameters<typeof claudeCodeVersion>[0]): Promise<number> {
   const root = projectRoot(io.cwd);
-  const file = path.join(root, '.claude', 'settings.json');
-  const found = coverage(file);
+  const claudeFile = path.join(root, '.claude', 'settings.json');
+  const cursorFile = path.join(root, '.cursor', 'hooks.json');
+  const claude = coverage(claudeFile, CLAUDE_HOOKS.map((spec) => spec.name));
+  const cursor = coverage(cursorFile, CURSOR_HOOKS.map((spec) => spec.name));
   let hooks = 'installed';
   let fingerprint = fingerprintText(root);
   let exit = 0;
-  if (!found.any) {
+  const found = claude.any ? claude : cursor;
+  if (!claude.any && !cursor.any) {
     hooks = 'not installed';
     fingerprint = 'n/a';
-  } else if (found.missing.length > 0) {
-    hooks = `incomplete (missing: ${found.missing.join(', ')})`;
-    exit = 1;
+  } else if (!cursor.any || !claude.any) {
+    if (found.missing.length > 0) {
+      hooks = `incomplete (missing: ${found.missing.join(', ')})`;
+      exit = 1;
+    }
+  } else {
+    const parts = [
+      claude.missing.length > 0 ? `claude incomplete (missing: ${claude.missing.join(', ')})` : 'claude installed',
+      cursor.missing.length > 0 ? `cursor incomplete (missing: ${cursor.missing.join(', ')})` : 'cursor installed',
+    ];
+    hooks = parts.join('; ');
+    if (claude.missing.length > 0 || cursor.missing.length > 0) exit = 1;
   }
   const version = await claudeCodeVersion(versionDeps);
   const events = readEvents(root);

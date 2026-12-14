@@ -137,6 +137,10 @@ There is no `args` array. `command` is one string. On Windows the desktop app ru
 
 Phase 4 re-check of the Agents Window page on 2026-12-10: the event list is unchanged. `preToolUse` still accepts `ask` and does not enforce it. `beforeReadFile` is still `allow` | `deny` only. Cloud agents still defer `beforeMCPExecution` except on self-hosted workers. The Terminal UI page still says last updated 2026-12-08 and is still not a v1 adapter.
 
+Phase 5 re-check on 2026-12-14. `https://cursor.com/docs/hooks` still returns the Agents Window page (the fetched page is [Agents Window hooks](https://docs.grok.com/build/agents-window/hooks)). The 21 event names are unchanged. There is still no `async` field, so recording-only Cursor hooks stay synchronous. A hook object may set `command`, `type` (`command` or `prompt`, default `command`), `timeout`, `loop_limit`, `failClosed`, and `matcher`. `loop_limit` defaults to 5 on `stop` and `subagentStop`. Black Box prints nothing from those hooks, so it does not send `followup_message`.
+
+`sessionEnd.reason` is `completed`, `aborted`, `error`, `window_close`, or `user_close`. `sessionStart` is fire-and-forget. Its output is `env` and `additional_context`. The schema also accepts `continue` and `user_message`, and current callers do not enforce them. A tamper warning on `sessionStart` is sent as `additional_context` and `user_message`, not as Claude's `systemMessage`. Cloud agents defer `sessionStart`, `beforeMCPExecution`, and `afterMCPExecution` while they can still start read-only. `sessionEnd` does not run there. Cloud agent VMs do not load `~/.cursor/hooks.json`. Self-hosted workers run project command hooks, and on Enterprise they also run user hooks. `afterFileEdit`'s matcher is tested against `Write`. Black Box leaves that matcher unset so every agent edit is recorded.
+
 ```json
 {
   "version": 1,
@@ -304,7 +308,7 @@ Tool events use a matcher group (`matcher` `*` plus a `hooks` array). Session an
 
 ### Agents Window (21 events)
 
-Seatbelt installs four: `beforeShellExecution`, `beforeMCPExecution`, `beforeReadFile`, and `preToolUse` with matcher `^(Write|Delete)$`. Black Box keeps those four and installs 14 more (18 total). Three stay uninstalled. `afterShellExecution` and `afterMCPExecution` are installed beside `postToolUse` for now; the Phase 5 manual test drops one if both carry the same facts. Agents Window docs do not mention async hooks. In Phase 5, check again and use async for recording-only events if it exists.
+Seatbelt installs four: `beforeShellExecution`, `beforeMCPExecution`, `beforeReadFile`, and `preToolUse` with matcher `^(Write|Delete)$`. Black Box keeps those four and installs 14 more (18 total). Three stay uninstalled. `afterShellExecution` and `afterMCPExecution` are installed beside `postToolUse` for now; the owner's hand-try drops one if both carry the same facts. Checked again on 2026-12-14: the Agents Window page still has no `async` field, so these entries are not marked async.
 
 | Event | Proposal | Why |
 |---|---|---|

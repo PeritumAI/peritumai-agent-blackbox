@@ -1,6 +1,6 @@
 {
   "name": "@peritumai/blackbox",
-  "version": "0.0.0",
+  "version": "1.0.0",
   "description": "A flight recorder for AI coding agents: a tamper-evident log, Seatbelt's brakes, and a 7-day trash.",
   "type": "module",
   "license": "Apache-2.0",

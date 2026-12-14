@@ -21,6 +21,8 @@ Developer to developer: short, concrete, a little dry. No fear marketing. Show, 
 
 ## Agent messages
 - Deny/ask messages are Seatbelt's ("Seatbelt rule {ID}:"). Black Box does not add an agent message after a snapshot. A copied snapshot is "Black Box saved {path} to the 7-day trash ({id})." A failed snapshot is "Black Box could not save {path} to the trash: too large. Nothing was copied." or "Black Box could not save {path} to the trash: over the time limit. Nothing was copied." The log and the report label that failed row `NOT SAVED`. A single file over the size limit is "Black Box skipped {path}: too-large." and stays a Snapshot row. Deny/ask text says what was stopped and the alternative ("Ask the user to run it themselves", "Delete inside the project instead", "Push to a branch and open a pull request").
+- **Reverse edit:** "Black Box saved the previous text of {path} to the 7-day trash ({id})."
+- **Reverse edit, file changed:** "{path} changed since this edit was saved. Pass --force to overwrite."
 - **Files changed, when empty:** "No files were saved to the trash, written, or edited in this range."
 - **Detail that is only a reason:** "{event} ({reason})". A SessionEnd whose reason is `other` is `SessionEnd (other)`.
 - Never include secrets or full file contents.

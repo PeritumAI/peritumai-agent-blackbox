@@ -4,6 +4,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { claudeCodeVersion } from '@peritumai/seatbelt';
 import { planClaudeSettings } from '../agents/claude-install.js';
+import { cursorHooksFile, planCursorSettings } from '../agents/cursor-install.js';
 import { missingClaudeText, olderClaudeText } from '../agents/claude-note.js';
 import type { ParsedArgs } from '../args.js';
 import { ensureStore, errorCode } from '../core/files.js';
@@ -68,7 +69,35 @@ function ensureIgnore(root: string): void {
   writeFileSync(file, next);
 }
 
-/** Install Claude Code hooks. Refuses this repo and the Seatbelt repo. Cursor waits for Phase 5. */
+function finishInstall(file: string, before: string, after: string, changed: boolean, replaced: boolean, root: string, io: Io, yes: boolean): number {
+  if (!changed) {
+    ensureStore(root);
+    ensureIgnore(root);
+    const hash = hashFile(file);
+    if (hash) writeFingerprints(root, [{ file, sha256: hash }]);
+    io.stdout.write('Black Box: hooks already match.\n');
+    return 0;
+  }
+  io.stdout.write(
+    `Black Box will add hooks to ${file} so it can record what the agent does and stop the most dangerous commands. Nothing leaves this computer. Review the changes below.\n`,
+  );
+  if (replaced) io.stdout.write(`Replacing Seatbelt's hook entries in ${file}.\n`);
+  io.stdout.write(unifiedDiff(file, before, after));
+  if (!confirm(io, 'Apply these changes?', yes)) {
+    io.stderr.write('Black Box: no changes written.\n');
+    return 1;
+  }
+  mkdirSync(path.dirname(file), { recursive: true });
+  writeFileSync(file, after);
+  ensureStore(root);
+  ensureIgnore(root);
+  const hash = hashFile(file);
+  if (hash) writeFingerprints(root, [{ file, sha256: hash }]);
+  io.stdout.write(`Black Box: hooks installed in ${file}.\n`);
+  return 0;
+}
+
+/** Install Claude Code and Cursor hooks. Refuses this repo and the Seatbelt repo. */
 export async function runInit(
   parsed: ParsedArgs,
   io: Io,
@@ -80,60 +109,48 @@ export async function runInit(
     io.stderr.write(`Black Box will not install hooks into the ${name} repository.\n`);
     return 1;
   }
-  if (parsed.flags.cursor === true) {
-    io.stderr.write('blackbox init --cursor is not available yet.\n');
+  const wantClaude = parsed.flags.claude === true;
+  const wantCursor = parsed.flags.cursor === true;
+  if (!wantClaude && !wantCursor) {
+    io.stderr.write('Black Box: pass --claude or --cursor to install hooks.\n');
     return 1;
   }
-  if (parsed.flags.claude !== true) {
-    io.stderr.write('Black Box: pass --claude to install hooks.\n');
-    return 1;
+  const yes = parsed.flags.yes === true;
+  const paths = { nodePath: process.execPath, cliPath: runningCli(), seatbeltCli: seatbeltCli(), strict: parsed.flags.strict === true };
+  if (wantClaude) {
+    const version = await claudeCodeVersion(versionDeps);
+    if (version.found && !version.ok) {
+      io.stderr.write(`${olderClaudeText(version.version)}\n`);
+      if (parsed.flags.force !== true) return 1;
+    } else if (!version.found) {
+      io.stdout.write(`${missingClaudeText()}\n`);
+    }
+    const file = settingsFile(root, parsed.flags.user === true, io.env);
+    const current = readText(file);
+    if ('error' in current) {
+      io.stderr.write(`${current.error}\n`);
+      return 1;
+    }
+    const plan = planClaudeSettings(current.text, paths);
+    if (!plan.ok) {
+      io.stderr.write(`${plan.error}\n`);
+      return 1;
+    }
+    if (finishInstall(file, plan.before, plan.after, plan.changed, plan.replacedSeatbelt, root, io, yes) !== 0) return 1;
   }
-  const version = await claudeCodeVersion(versionDeps);
-  if (version.found && !version.ok) {
-    io.stderr.write(`${olderClaudeText(version.version)}\n`);
-    if (parsed.flags.force !== true) return 1;
-  } else if (!version.found) {
-    io.stdout.write(`${missingClaudeText()}\n`);
+  if (wantCursor) {
+    const file = cursorHooksFile(root, parsed.flags.user === true, io.env);
+    const current = readText(file);
+    if ('error' in current) {
+      io.stderr.write(`${current.error}\n`);
+      return 1;
+    }
+    const plan = planCursorSettings(current.text, paths);
+    if (!plan.ok) {
+      io.stderr.write(`${plan.error}\n`);
+      return 1;
+    }
+    if (finishInstall(file, plan.before, plan.after, plan.changed, plan.replacedSeatbelt, root, io, yes) !== 0) return 1;
   }
-  const file = settingsFile(root, parsed.flags.user === true, io.env);
-  const current = readText(file);
-  if ('error' in current) {
-    io.stderr.write(`${current.error}\n`);
-    return 1;
-  }
-  const plan = planClaudeSettings(current.text, {
-    nodePath: process.execPath,
-    cliPath: runningCli(),
-    seatbeltCli: seatbeltCli(),
-    strict: parsed.flags.strict === true,
-  });
-  if (!plan.ok) {
-    io.stderr.write(`${plan.error}\n`);
-    return 1;
-  }
-  if (!plan.changed) {
-    ensureStore(root);
-    ensureIgnore(root);
-    const hash = hashFile(file);
-    if (hash) writeFingerprints(root, [{ file, sha256: hash }]);
-    io.stdout.write('Black Box: hooks already match.\n');
-    return 0;
-  }
-  io.stdout.write(
-    `Black Box will add hooks to ${file} so it can record what the agent does and stop the most dangerous commands. Nothing leaves this computer. Review the changes below.\n`,
-  );
-  if (plan.replacedSeatbelt) io.stdout.write(`Replacing Seatbelt's hook entries in ${file}.\n`);
-  io.stdout.write(unifiedDiff(file, plan.before, plan.after));
-  if (!confirm(io, 'Apply these changes?', parsed.flags.yes === true)) {
-    io.stderr.write('Black Box: no changes written.\n');
-    return 1;
-  }
-  mkdirSync(path.dirname(file), { recursive: true });
-  writeFileSync(file, plan.after);
-  ensureStore(root);
-  ensureIgnore(root);
-  const hash = hashFile(file);
-  if (hash) writeFingerprints(root, [{ file, sha256: hash }]);
-  io.stdout.write(`Black Box: hooks installed in ${file}.\n`);
   return 0;
 }

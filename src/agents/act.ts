@@ -17,7 +17,7 @@ export interface Acted {
   exitCode: number;
 }
 
-function hookName(event: AgentEvent): string {
+export function hookName(event: AgentEvent): string {
   if (typeof event.raw !== 'object' || event.raw === null || Array.isArray(event.raw)) return '';
   const name = (event.raw as { hook_event_name?: unknown }).hook_event_name;
   return typeof name === 'string' ? name : '';
@@ -34,11 +34,17 @@ function savedLine(shot: Saved): string {
   return `Black Box saved ${shot.path} to the 7-day trash (${shot.id}).`;
 }
 
-/** Decide and snapshot Claude pre-tool events. Every other event is recorded with no stdout. */
-export function act(agent: string, event: AgentEvent, root: string, at: Date, held?: Held, shot?: SnapshotIO): Acted {
-  const draft = toDraft(event, at);
+/** Decide, snapshot, then let the agent adapter print the deny or ask. */
+export function finishDecision(
+  draft: EventDraft,
+  event: AgentEvent,
+  root: string,
+  at: Date,
+  held: Held | undefined,
+  shot: SnapshotIO | undefined,
+  respond: (decision: Decision, event?: AgentEvent) => { stdout: string; exitCode: number },
+): Acted {
   const name = hookName(event);
-  if (agent !== 'claude' || !DECIDE.has(name)) return { drafts: [draft], stdout: '', exitCode: 0 };
   const rules = loadRules({ projectRoot: root });
   const ctx = { projectRoot: root, branch: () => currentBranch(root), blackBox: true as const };
   let decision = decide(event, rules, ctx);
@@ -82,8 +88,16 @@ export function act(agent: string, event: AgentEvent, root: string, at: Date, he
         ...(item.failed && item.skipped ? { failed: true } : {}),
       },
     }));
-  const response = agents.claude.respond(decision, event);
+  const response = respond(decision, event);
   return { drafts: [...snapshots, tool], stdout: response.stdout, exitCode: response.exitCode };
+}
+
+/** Decide and snapshot Claude pre-tool events. Every other event is recorded with no stdout. */
+export function act(agent: string, event: AgentEvent, root: string, at: Date, held?: Held, shot?: SnapshotIO): Acted {
+  const draft = toDraft(event, at);
+  const name = hookName(event);
+  if (agent !== 'claude' || !DECIDE.has(name)) return { drafts: [draft], stdout: '', exitCode: 0 };
+  return finishDecision(draft, event, root, at, held, shot, agents.claude.respond);
 }
 
 export function denyIfClosed(held: Held): string {
@@ -99,5 +113,6 @@ export function denyIfClosed(held: Held): string {
     snapshotTargets: [],
     reasons: decision.reasons.length > 0 ? decision.reasons : ['Black Box hit an internal error on a fail-closed rule, so this was blocked.'],
   };
-  return agents.claude.respond(denied, event).stdout;
+  const respond = event.agent === 'cursor' ? agents.cursor.respond : agents.claude.respond;
+  return respond(denied, event).stdout;
 }

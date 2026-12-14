@@ -4,7 +4,7 @@ import path from 'node:path';
 import { canonicalJson } from './canonical.js';
 import { trashDir } from './paths.js';
 
-export type TrashKind = 'file' | 'dir-manifest' | 'git-patch';
+export type TrashKind = 'file' | 'dir-manifest' | 'git-patch' | 'reverse-edit';
 
 export interface TrashFile {
   path: string;
@@ -20,6 +20,8 @@ export interface TrashItem {
   kind: TrashKind;
   originalPath: string;
   sha256?: string;
+  /** Hash of the file after an edit. Restore refuses when the file no longer matches, unless `--force`. */
+  afterSha?: string;
   size: number;
   sessionId: string;
   ruleId?: string;
