@@ -69,3 +69,16 @@ export function lastCompleteLine(file: string): string | undefined {
     closeSync(fd);
   }
 }
+
+/** Seq and hash of the last complete line. Missing or unreadable files return undefined. */
+export function headFromLastLine(file: string): { seq: number; hash: string } | undefined {
+  try {
+    const line = lastCompleteLine(file);
+    if (!line) return undefined;
+    const event = JSON.parse(line) as { seq?: unknown; hash?: unknown };
+    if (typeof event.seq !== 'number' || typeof event.hash !== 'string') return undefined;
+    return { seq: event.seq, hash: event.hash };
+  } catch {
+    return undefined;
+  }
+}

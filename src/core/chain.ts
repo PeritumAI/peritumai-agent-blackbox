@@ -5,7 +5,7 @@ import { canonicalJson } from './canonical.js';
 import { now as wallClock } from './clock.js';
 import { loadConfig, type BlackBoxSettings } from './config.js';
 import { GENESIS, type BlackBoxEvent, type EventDraft, type Head } from './events.js';
-import { ensureStore, errorCode, lastCompleteLine, logFiles, privateFile, sleepMs } from './files.js';
+import { ensureStore, errorCode, headFromLastLine, logFiles, privateFile, sleepMs } from './files.js';
 import { withLock } from './lock.js';
 import { headPath, logDir, pendingDir } from './paths.js';
 import { prepareDraft } from './prepare.js';
@@ -98,19 +98,16 @@ function writeHead(root: string, head: Head): void {
 
 function recoveredHead(root: string): { head?: Head; rebuilt: boolean } {
   const existing = readHead(root);
-  if (existing) return { head: existing, rebuilt: false };
-  const files = logFiles(root);
-  const lastFile = files.at(-1);
-  if (!lastFile) return { rebuilt: false };
-  const line = lastCompleteLine(lastFile);
-  if (!line) return { rebuilt: false };
-  try {
-    const event = JSON.parse(line) as Partial<BlackBoxEvent>;
-    if (typeof event.seq !== 'number' || typeof event.hash !== 'string') return { rebuilt: false };
-    return { head: { seq: event.seq, hash: event.hash, file: path.basename(lastFile) }, rebuilt: true };
-  } catch {
-    return { rebuilt: false };
+  if (!existing) {
+    const lastFile = logFiles(root).at(-1);
+    if (!lastFile) return { rebuilt: false };
+    const tail = headFromLastLine(lastFile);
+    if (!tail) return { rebuilt: false };
+    return { head: { seq: tail.seq, hash: tail.hash, file: path.basename(lastFile) }, rebuilt: true };
   }
+  const tail = headFromLastLine(path.join(logDir(root), existing.file));
+  if (tail && tail.seq > existing.seq) return { head: { seq: tail.seq, hash: tail.hash, file: existing.file }, rebuilt: true };
+  return { head: existing, rebuilt: false };
 }
 
 function pendingPaths(root: string): string[] {

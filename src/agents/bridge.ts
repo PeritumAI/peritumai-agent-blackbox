@@ -46,7 +46,7 @@ function inputOf(event: AgentEvent, raw: Record<string, unknown> | undefined, ho
     const content = text(raw?.content) ?? '';
     const current = record(event.input);
     const filePath = text(current?.file_path) ?? text(raw?.file_path) ?? '';
-    return { file_path: filePath, size: content.length };
+    return { file_path: filePath, size: Buffer.byteLength(content, 'utf8') };
   }
   if (event.input !== undefined) return stripEmail(event.input);
   return extras(raw);
@@ -68,7 +68,7 @@ function outputOf(
   return summary.length > 0 ? { ok, summary } : { ok };
 }
 
-/** Normalised fields only. `raw` is read for the event name, a read size, and a tool response, then dropped. */
+/** Normalised fields only. `raw` is read for the event name, a read size in bytes, and a tool response, then dropped. */
 export function toDraft(event: AgentEvent, at: Date): EventDraft {
   const raw = record(event.raw);
   const hookEvent = text(raw?.hook_event_name);

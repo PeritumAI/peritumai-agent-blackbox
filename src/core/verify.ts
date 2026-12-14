@@ -15,6 +15,8 @@ export interface ChainFailure {
   line: number;
   problem: ChainProblem;
   warnings: string[];
+  /** A cut-off tail: missing seqs `from` through `to`, after the last line still in the log. */
+  tail?: { from: number; to: number; afterLine?: number };
 }
 
 export interface ChainSuccess {
@@ -103,7 +105,7 @@ function brokenLink(rows: Row[], index: number, warnings: string[]): ChainFailur
   return fail('missing', expected, row.file, row.line, warnings);
 }
 
-/** First problem in the chain. A cut-off tail is `missing` at HEAD's seq. A missing HEAD is a warning. */
+/** First problem in the chain. A cut-off tail names the missing seq range. A missing HEAD is a warning. */
 export function verifyChain(root: string): ChainResult {
   const files = logFiles(root);
   const head = readHead(root);
@@ -113,9 +115,19 @@ export function verifyChain(root: string): ChainResult {
     const problem = brokenLink(rows, i, warnings);
     if (problem) return problem;
   }
-  const last = rows.at(-1)?.event;
+  const lastRow = rows.at(-1);
+  const last = lastRow?.event;
   if (head && (!last || head.seq > last.seq)) {
-    return fail('missing', head.seq, head.file, 0, warnings);
+    const from = (last?.seq ?? 0) + 1;
+    return {
+      ok: false,
+      problem: 'missing',
+      seq: head.seq,
+      file: lastRow?.file ?? head.file,
+      line: lastRow?.line ?? 0,
+      warnings,
+      tail: { from, to: head.seq, ...(lastRow && lastRow.line > 0 ? { afterLine: lastRow.line } : {}) },
+    };
   }
   if (head && last && head.seq === last.seq && head.hash !== last.hash) {
     return fail('edited', head.seq, head.file, rows.at(-1)?.line ?? 0, warnings);

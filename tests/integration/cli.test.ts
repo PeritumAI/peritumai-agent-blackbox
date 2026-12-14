@@ -47,6 +47,7 @@ function workspace(): { cwd: string; env: NodeJS.ProcessEnv } {
       APPDATA: path.join(home, 'AppData', 'Roaming'),
       NO_COLOR: '1',
       FORCE_COLOR: '1',
+      CLAUDE_PROJECT_DIR: '',
     },
   };
 }

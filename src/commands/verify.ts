@@ -8,6 +8,11 @@ function line(result: ReturnType<typeof verifyChain>): string {
     if (result.seq === 0) return 'chain ok\nseq 0\n';
     return `chain ok\nseq ${result.seq}\nhash ${result.hash}\n`;
   }
+  if (result.tail) {
+    const span = result.tail.from === result.tail.to ? String(result.tail.from) : `${result.tail.from}\u2013${result.tail.to}`;
+    const after = result.tail.afterLine !== undefined ? ` (after line ${result.tail.afterLine})` : '';
+    return `missing seq ${span}${after}\n`;
+  }
   return `${result.problem} seq ${result.seq} file ${result.file} line ${result.line}\n`;
 }
 

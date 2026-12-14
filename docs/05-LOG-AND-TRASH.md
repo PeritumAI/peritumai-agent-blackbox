@@ -7,7 +7,7 @@
 
 ## 2. Append
 1. Acquire lock (`fs.openSync('.blackbox/lock', 'wx')`, write pid + ts). Retry with 10–50 ms jittered backoff up to 2 s. Lock older than 10 s → considered stale → remove and retry (log `blackbox_error` "stale lock broken").
-2. Read `HEAD` (seq, hash, file). If missing but log files exist → rebuild HEAD by scanning the last file's last line (and log `blackbox_error` "HEAD rebuilt").
+2. Read `HEAD` (seq, hash, file). If missing but log files exist → rebuild from the last file's last line and log `blackbox_error` "HEAD rebuilt". If HEAD is present but the last line of HEAD's file has a higher seq, continue from that line and log the same "HEAD rebuilt" event.
 3. Drain `pending/` events (that queue only, sorted by ts) first, then the current event: assign seq, prevHash, hash; append line + `\n` to today's file (UTC date) with `fs.appendFileSync`; `fsync` the file. Do not reorder the chain by `ts`.
 4. Write HEAD atomically (write temp + rename).
 5. Release lock (unlink).
@@ -16,9 +16,11 @@
 ## 3. Verify
 - Iterate all files in date order; parse each line; check `seq` continuity, `prevHash` == previous `hash`, recomputed hash == stored `hash`.
 - Report first failure: `{ ok: false, seq, file, line, problem: 'edited' | 'missing' | 'reordered' | 'unparseable' }`. Exit 1.
+- A cut-off tail (HEAD's seq is past the last line) prints `missing seq 13–15 (after line 12)`: the first missing seq through HEAD's seq, and the last line still in the log. It does not print `line 0`.
 - Also report `pending/` leftovers (not an error, a warning).
 
 ## 4. Masking (before hashing and writing)
+- Before `maskDeep`, cut every string to its field limit plus 4,096 characters (longer than any secret). Then mask once, then truncate to `maxInputChars` or `maxOutputChars`. A secret split by that first cut is not stored, not even in part.
 - Call Seatbelt's `maskDeep` once. It already compiles the Protect patterns (including a leading `(?i)`), plus bearer, DB-password and env-assignment masks, and returns `{ value, firedRuleIds }`. A second pass would double-mask.
 - Apply it to every string in `input`, `output.summary`, `prompt` and `reason`. Replacement: `⟦SECRET:<placeholder>⟧` (placeholder from the rule, e.g. `AWS_KEY`).
 - `masked` lists the rule ids that fired (not the values).

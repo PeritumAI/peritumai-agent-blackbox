@@ -256,7 +256,7 @@ Cursor `beforeShellExecution`, `beforeMCPExecution`, `beforeReadFile`, and `preT
 
 Every other installed event is recording only: exit 0, no stdout. Do not call `respond` for those. `beforeSubmitPrompt` uses `continue`, not `permission`. `subagentStart` is a permission hook (invalid JSON blocks, and `ask` is treated as deny), so a recording hook prints nothing.
 
-Do not write `AgentEvent.raw` into the log. Store `hookEvent` from `raw.hook_event_name`, because many names map onto one kind. On `beforeReadFile` the file body is still on `raw` even though `input` is only the path. Log the path and the size. Every Agents Window event can carry `user_email` on `raw`; do not store it. Mask `input`, `output`, and `prompt` with `maskDeep` before hashing.
+Do not write `AgentEvent.raw` into the log. Store `hookEvent` from `raw.hook_event_name`, because many names map onto one kind. On `beforeReadFile` the file body is still on `raw` even though `input` is only the path. Log the path and the size in bytes. Every Agents Window event can carry `user_email` on `raw`; do not store it. Mask `input`, `output`, and `prompt` with `maskDeep` before hashing.
 
 ### Claude Code (35 events)
 
@@ -313,7 +313,7 @@ Seatbelt installs four: `beforeShellExecution`, `beforeMCPExecution`, `beforeRea
 | `beforeSubmitPrompt` | install | The prompt. Recording only: print nothing. Do not send a `permission` object. |
 | `beforeShellExecution` | install | Shell brakes. `ask` works. On Windows the command is PowerShell. |
 | `beforeMCPExecution` | install | MCP brakes. `ask` works. Cloud agents defer this except on self-hosted workers. |
-| `beforeReadFile` | install | Read brakes. There is no `ask`; Seatbelt denies instead. Log path and size only. |
+| `beforeReadFile` | install | Read brakes. There is no `ask`; Seatbelt denies instead. Log path and size in bytes only. |
 | `preToolUse` | install | Matcher `^(Write|Delete)$` only. This is the point before a write or a delete, so snapshot here. Do not match `Shell`: `ask` is not enforced, and `respond` would turn that ask into a deny on top of `beforeShellExecution`. |
 | `postToolUse` | install | Tool result. |
 | `postToolUseFailure` | install | Failed tool. |

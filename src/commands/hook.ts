@@ -1,4 +1,3 @@
-import { existsSync } from 'node:fs';
 import { agents } from '@peritumai/seatbelt';
 import { toDraft } from '../agents/bridge.js';
 import { appendEvents } from '../core/chain.js';
@@ -28,26 +27,49 @@ function note(root: string, agent: string, reason: string): void {
   }
 }
 
+function claudeProjectDir(agent: string, env: NodeJS.ProcessEnv): string | undefined {
+  if (agent !== 'claude') return undefined;
+  const dir = env.CLAUDE_PROJECT_DIR;
+  if (typeof dir !== 'string' || dir.length === 0) return undefined;
+  return projectRoot(dir);
+}
+
+function workspaceRoot(raw: unknown): string | undefined {
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return undefined;
+  const roots = (raw as Record<string, unknown>).workspace_roots;
+  if (!Array.isArray(roots) || typeof roots[0] !== 'string' || roots[0].length === 0) return undefined;
+  return projectRoot(roots[0]);
+}
+
+/**
+ * One log per project. Never `event.cwd`: a hook whose cwd is another folder
+ * would open a second chain. Claude sets `CLAUDE_PROJECT_DIR`. The Agents
+ * Window sends `workspace_roots`. Otherwise use the hook process cwd.
+ */
+function storeFor(agent: string, raw: unknown, io: Io): string {
+  return claudeProjectDir(agent, io.env) ?? workspaceRoot(raw) ?? projectRoot(io.cwd);
+}
+
 /**
  * Recording only. No decision and no snapshot. Exit 0 and no stdout on every path,
  * including an internal error (`docs/FAIL-OPEN.md`).
  */
 export async function runHook(agent: string, io: Io): Promise<number> {
   if (agent !== 'claude' && agent !== 'cursor') return 0;
-  const root = projectRoot(io.cwd);
+  let store = storeFor(agent, undefined, io);
   try {
     const text = await (io.readStdin ?? readStdin)();
     if (text.trim().length === 0) return 0;
     const event = agent === 'cursor' ? agents.cursor.parse(text, io.env) : agents.claude.parse(text, io.env);
     if (!event) {
-      note(root, agent, 'unparseable hook input');
+      note(store, agent, 'unparseable hook input');
       return 0;
     }
-    const store = event.cwd && existsSync(event.cwd) ? projectRoot(event.cwd) : root;
+    store = storeFor(agent, event.raw, io);
     appendEvents([toDraft(event, now())], { root: store });
     return 0;
   } catch {
-    note(root, agent, 'internal error');
+    note(store, agent, 'internal error');
     return 0;
   }
 }

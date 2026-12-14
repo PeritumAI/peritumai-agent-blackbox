@@ -2,9 +2,11 @@ import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSyn
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
+import { runVerify } from '../../src/commands/verify.js';
 import { appendEvents } from '../../src/core/chain.js';
 import { resetClock, useClock } from '../../src/core/clock.js';
 import type { EventDraft } from '../../src/core/events.js';
+import type { Io } from '../../src/io.js';
 import { lockPath } from '../../src/core/paths.js';
 import { readEvents, verifyChain } from '../../src/core/verify.js';
 
@@ -98,6 +100,7 @@ describe('appendEvents', () => {
     const day = lines(root);
     rewrite(root, '2026-12-13.jsonl', `${day.slice(0, 2).map((row) => row.text).join('\n')}\n`);
     expect(verifyChain(root)).toMatchObject({ ok: false, problem: 'missing', seq: 5 });
+    expect(verifyText(root)).toBe('missing seq 3\u20135 (after line 2)\n');
 
     const other = project();
     useClock(() => new Date('2026-12-13T12:00:00.000Z'));
@@ -107,6 +110,7 @@ describe('appendEvents', () => {
     rmSync(path.join(other, '.blackbox', 'log', '2026-12-14.jsonl'));
     const head = JSON.parse(readFileSync(path.join(other, '.blackbox', 'log', 'HEAD'), 'utf8')) as { seq: number };
     expect(verifyChain(other)).toMatchObject({ ok: false, problem: 'missing', seq: head.seq });
+    expect(verifyText(other)).toBe('missing seq 3\u20134 (after line 2)\n');
 
     rmSync(path.join(other, '.blackbox', 'log', 'HEAD'));
     const open = verifyChain(other);
@@ -168,8 +172,41 @@ describe('appendEvents', () => {
     expect(stored.map((event) => event.seq)).toEqual([1, 2]);
     expect(stored.map((event) => (event.input as { command: string }).command)).toEqual(['parked', 'next']);
   });
+
+  it('continues from the last line when a crash skips the HEAD rename', () => {
+    const root = project();
+    appendEvents([draft(root, 'one')], { root });
+    const head = readFileSync(path.join(root, '.blackbox', 'log', 'HEAD'), 'utf8');
+    appendEvents([draft(root, 'two')], { root });
+    writeFileSync(path.join(root, '.blackbox', 'log', 'HEAD'), head);
+    appendEvents([draft(root, 'three')], { root });
+    expect(verifyChain(root).ok).toBe(true);
+    const stored = readEvents(root);
+    expect(stored.map((event) => event.seq)).toEqual([1, 2, 3, 4]);
+    expect(new Set(stored.map((event) => event.seq)).size).toBe(stored.length);
+    expect(stored.map((event) => event.reason ?? (event.input as { command?: string }).command)).toEqual([
+      'one',
+      'two',
+      'HEAD rebuilt',
+      'three',
+    ]);
+  });
 });
 
 function readPendingName(root: string): string {
   return readdirSync(path.join(root, '.blackbox', 'pending')).find((name) => name.endsWith('.json')) ?? '';
+}
+
+function verifyText(root: string): string {
+  let stdout = '';
+  const io: Io = {
+    stdout: { write(chunk: string) { stdout += chunk; } },
+    stderr: { write() { /* The chain line is on stdout. */ } },
+    env: process.env,
+    cwd: root,
+    isTTY: false,
+    columns: 80,
+  };
+  runVerify({ ok: true, command: ['verify'], flags: {}, positionals: [] }, io);
+  return stdout;
 }

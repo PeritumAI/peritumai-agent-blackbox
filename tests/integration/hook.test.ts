@@ -48,6 +48,7 @@ function project(): { root: string; env: NodeJS.ProcessEnv } {
       USERPROFILE: root,
       APPDATA: path.join(root, 'AppData'),
       NO_COLOR: '1',
+      CLAUDE_PROJECT_DIR: '',
     },
   };
 }

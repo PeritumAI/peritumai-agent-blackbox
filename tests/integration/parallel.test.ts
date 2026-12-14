@@ -41,7 +41,14 @@ describe('parallel appends', () => {
     const root = mkdtempSync(path.join(tmpdir(), 'blackbox-parallel-'));
     mkdirSync(path.join(root, '.git'));
     made.push(root);
-    const env = { ...process.env, HOME: root, USERPROFILE: root, APPDATA: path.join(root, 'AppData'), NO_COLOR: '1' };
+    const env = {
+      ...process.env,
+      HOME: root,
+      USERPROFILE: root,
+      APPDATA: path.join(root, 'AppData'),
+      NO_COLOR: '1',
+      CLAUDE_PROJECT_DIR: '',
+    };
     await Promise.all(Array.from({ length: 20 }, (_, n) => once(root, env, n)));
     const logDir = path.join(root, '.blackbox', 'log');
     const name = readdirSync(logDir).find((item) => item.endsWith('.jsonl'));
