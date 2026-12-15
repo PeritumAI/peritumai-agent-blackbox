@@ -16,8 +16,6 @@ Black Box records what an agent reports through its hooks, blocks common dangero
 
 ## Install
 
-The package is not on npm yet. When it is:
-
 ```bash
 npm install -g @peritumai/blackbox
 blackbox init --claude

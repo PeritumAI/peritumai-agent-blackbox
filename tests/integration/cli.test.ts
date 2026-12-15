@@ -60,7 +60,7 @@ describe('dist/cli.js', () => {
     expect(help.stdout).toContain('Usage: blackbox');
     expect(help.stdout).not.toMatch(/\u001b\[/);
     const version = runNode(blackboxCli, ['--version'], cwd, env);
-    expect(version.stdout).toBe('1.0.1\n');
+    expect(version.stdout).toBe('1.0.2\n');
   });
 
   it('prints the same rules list and rules test text as Seatbelt', () => {
@@ -100,7 +100,7 @@ describe('dist/cli.js', () => {
     const { cwd, env } = workspace();
     const result = runLinked(['--version'], cwd, env);
     expect(result.status, result.stderr).toBe(0);
-    expect(result.stdout.trim()).toBe('1.0.1');
+    expect(result.stdout.trim()).toBe('1.0.2');
     expect(result.stderr).toBe('');
   });
 
