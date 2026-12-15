@@ -1,8 +1,3 @@
-# Expected to fail until @peritumai/seatbelt@1.0.0 is on npm.
-# This workflow replaces the local file: dependency with that version, then installs it.
-# Local development keeps "file:../peritumai-agent-seatbelt" in package.json.
-# Do not run this workflow until Seatbelt 1.0.0 is published. See docs/PUBLISH.md.
-
 name: CI
 
 on:
@@ -22,8 +17,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: ${{ matrix.node }}
-      - run: npm pkg set dependencies.@peritumai/seatbelt=1.0.0
-      - run: npm install
+      - run: npm ci
       - run: npm run lint
       - run: npm test
       - run: npm run build
