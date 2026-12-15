@@ -26,3 +26,7 @@ Developer to developer: short, concrete, a little dry. No fear marketing. Show, 
 - **Files changed, when empty:** "No files were saved to the trash, written, or edited in this range."
 - **Detail that is only a reason:** "{event} ({reason})". A SessionEnd whose reason is `other` is `SessionEnd (other)`.
 - Never include secrets or full file contents.
+
+
+## No status, dates or promises in public text (owner rule, 2026-12-15)
+README, app screens, store and website copy describe the product **as it is when someone reads it**. Never write "not on npm yet", "coming soon", "coming in <month>", "GIF coming before launch", "beta until …" or any release date or promise. Text like that goes stale on launch day and costs a release to fix. Unreleased status lives only in the internal tracker (`peritumai-12x12/STARTER-KITS.md`) and in `reports/`. A CHANGELOG entry with a date is fine, because it is history.
