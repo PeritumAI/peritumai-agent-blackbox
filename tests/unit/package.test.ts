@@ -3,7 +3,7 @@ import pkg from '../../package.json' with { type: 'json' };
 
 describe('package.json', () => {
   it('has one runtime dependency, Seatbelt, pinned to its exact published version', () => {
-    expect(pkg.dependencies).toEqual({ '@peritumai/seatbelt': '1.0.0' });
+    expect(pkg.dependencies).toEqual({ '@peritumai/seatbelt': '1.0.1' });
   });
 
   it('pins the dev dependencies from the phase 0 answers', () => {

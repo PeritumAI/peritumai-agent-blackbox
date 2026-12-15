@@ -25,7 +25,7 @@ describe('main', () => {
     expect(help.stdout).toContain('rules');
     expect(help.stdout).not.toMatch(/tamper-proof|unbreakable|guaranteed recovery/i);
     const version = await run(['--version']);
-    expect(version).toMatchObject({ code: 0, stdout: '1.0.0\n' });
+    expect(version).toMatchObject({ code: 0, stdout: '1.0.1\n' });
     expect((await run(['rules', '--help'])).stdout).toContain('rules list');
     expect((await run(['rules', 'test', '--help'])).stdout).toContain('--tool PowerShell');
   });

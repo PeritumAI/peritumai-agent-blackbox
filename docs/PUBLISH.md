@@ -1,10 +1,11 @@
 # Publish
 
-Black Box stays on `"@peritumai/seatbelt": "file:../peritumai-agent-seatbelt"` until these steps are done, in this order. The version here is `1.0.0` and can still be changed before publishing. Do not push, tag, or `npm publish` as part of a normal phase.
+Black Box is on npm as `@peritumai/blackbox`. It pins `@peritumai/seatbelt` to one exact published version. The coding agent never pushes, tags or publishes.
 
-1. Rewrite Seatbelt's commit email to `danilo@peritumai.com`.
-2. Publish Seatbelt 1.0.0.
-3. Pin `"@peritumai/seatbelt": "1.0.0"` here.
-4. `npm install`, test, then push and tag.
-
-CI installs the published Seatbelt. Until step 2 is done, that workflow is expected to fail. The note is at the top of `.github/workflows/ci.yml`.
+## A new release
+1. If Seatbelt changed, publish Seatbelt first. Then pin its exact version in `package.json`, and update `tests/unit/package.test.ts` to match.
+2. Bump the version with `npm version <x.y.z> --no-git-tag-version`. Update the version tests and add a `CHANGELOG.md` entry.
+3. Run `npm run lint`, `npm test` and `npm pack --dry-run`, then commit.
+4. Push `main` and wait for CI to pass on ubuntu, windows and macOS.
+5. Tag `v<x.y.z>` and push the tag. `release.yml` creates the GitHub Release with the tarball and `SHA256SUMS`.
+6. `npm publish --access public` from the owner's own terminal. npm asks for browser 2FA approval, so it cannot run from a background shell.
